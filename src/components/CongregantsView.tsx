@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Download,
+  MessageSquare,
   Pencil,
   Search,
   Trash2,
@@ -8,7 +9,9 @@ import {
 } from 'lucide-react';
 import { formatPhoneDisplay } from '../blueprintConstraints';
 import type { CongregantRecord, Gender } from '../types';
+import type { PhoneSmsRecipient } from '../utils/phoneSms';
 import { ConfirmModal } from './ConfirmModal';
+import { PhoneSmsModal } from './PhoneSmsModal';
 
 interface CongregantsViewProps {
   congregants: CongregantRecord[];
@@ -29,6 +32,8 @@ export function CongregantsView({
 }: CongregantsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('All');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [smsRecipients, setSmsRecipients] = useState<PhoneSmsRecipient[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<CongregantRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -46,6 +51,43 @@ export function CongregantsView({
       );
     });
   }, [congregants, genderFilter, searchQuery]);
+
+  const selectedFiltered = useMemo(
+    () => filtered.filter((c) => selectedIds.has(c.id)),
+    [filtered, selectedIds]
+  );
+
+  const allFilteredSelected =
+    filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id));
+
+  const toggleSelectAllFiltered = () => {
+    const next = new Set(selectedIds);
+    if (allFilteredSelected) {
+      for (const item of filtered) next.delete(item.id);
+    } else {
+      for (const item of filtered) next.add(item.id);
+    }
+    setSelectedIds(next);
+  };
+
+  const toggleOne = (id: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedIds(next);
+  };
+
+  const handleOpenBulkSms = () => {
+    const targets = selectedFiltered.length > 0 ? selectedFiltered : filtered;
+    if (targets.length === 0) return;
+    setSmsRecipients(
+      targets.map((c) => ({
+        id: c.id,
+        name: c.name,
+        phoneNumber: c.phoneNumber,
+      }))
+    );
+  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -120,6 +162,19 @@ export function CongregantsView({
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           <button
             type="button"
+            onClick={handleOpenBulkSms}
+            disabled={filtered.length === 0}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/30 rounded-lg hover:bg-[#123c69]/5 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>
+              {selectedFiltered.length > 0
+                ? `Phone SMS (${selectedFiltered.length})`
+                : 'Phone SMS'}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCsv}
             disabled={filtered.length === 0}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
@@ -137,6 +192,31 @@ export function CongregantsView({
           </button>
         </div>
       </div>
+
+      {selectedFiltered.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+          <span className="text-xs font-medium text-slate-700 tabular-nums">
+            {selectedFiltered.length} congregant{selectedFiltered.length === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenBulkSms}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Send via Phone SMS</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {loading ? (
@@ -186,7 +266,16 @@ export function CongregantsView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                  <th className="py-3 pl-5 pr-4">Full Name</th>
+                  <th className="py-3 pl-5 pr-2 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allFilteredSelected}
+                      onChange={toggleSelectAllFiltered}
+                      aria-label="Select all filtered congregants"
+                      className="w-4 h-4 rounded border-slate-300 text-[#123c69] focus:ring-[#123c69] cursor-pointer"
+                    />
+                  </th>
+                  <th className="py-3 px-4">Full Name</th>
                   <th className="py-3 px-4">Gender</th>
                   <th className="py-3 px-4">Phone Number</th>
                   <th className="py-3 px-4 hidden sm:table-cell">Added</th>
@@ -195,6 +284,7 @@ export function CongregantsView({
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filtered.map((person) => {
+                  const isChecked = selectedIds.has(person.id);
                   const createdDate = person.createdAt
                     ? person.createdAt.toDate().toLocaleDateString('en-KE', {
                         year: 'numeric',
@@ -204,8 +294,22 @@ export function CongregantsView({
                     : 'Saving...';
 
                   return (
-                    <tr key={person.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 pl-5 pr-4 font-medium text-slate-900">
+                    <tr
+                      key={person.id}
+                      className={`transition-colors ${
+                        isChecked ? 'bg-[#123c69]/[0.03]' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <td className="py-2.5 pl-5 pr-2">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleOne(person.id)}
+                          aria-label={`Select ${person.name}`}
+                          className="w-4 h-4 rounded border-slate-300 text-[#123c69] focus:ring-[#123c69] cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 px-4 font-medium text-slate-900">
                         {person.name}
                       </td>
                       <td className="py-2.5 px-4 text-slate-600">{person.gender}</td>
@@ -217,6 +321,22 @@ export function CongregantsView({
                       </td>
                       <td className="py-2.5 pr-5 pl-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSmsRecipients([
+                                {
+                                  id: person.id,
+                                  name: person.name,
+                                  phoneNumber: person.phoneNumber,
+                                },
+                              ])
+                            }
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/25 rounded-md hover:bg-[#123c69]/5 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>Phone SMS</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => onEdit(person)}
@@ -258,6 +378,12 @@ export function CongregantsView({
         busy={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => !deleting && setDeleteTarget(null)}
+      />
+
+      <PhoneSmsModal
+        open={smsRecipients.length > 0}
+        recipients={smsRecipients}
+        onClose={() => setSmsRecipients([])}
       />
     </div>
   );

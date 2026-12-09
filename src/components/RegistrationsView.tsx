@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  MessageSquare,
   Pencil,
   Search,
   Trash2,
@@ -23,7 +24,9 @@ import {
   rejectCongregantRegistration,
 } from '../services/firestoreService';
 import type { CongregantRegistrationRecord, Gender } from '../types';
+import type { PhoneSmsRecipient } from '../utils/phoneSms';
 import { ConfirmModal } from './ConfirmModal';
+import { PhoneSmsModal } from './PhoneSmsModal';
 
 interface RegistrationsViewProps {
   user: User;
@@ -56,6 +59,7 @@ export function RegistrationsView({
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
+  const [smsRecipients, setSmsRecipients] = useState<PhoneSmsRecipient[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<CongregantRegistrationRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -492,6 +496,24 @@ export function RegistrationsView({
                           <button
                             type="button"
                             disabled={isBusy}
+                            onClick={() =>
+                              setSmsRecipients([
+                                {
+                                  id: reg.id,
+                                  name: reg.name,
+                                  phoneNumber: reg.phoneNumber,
+                                },
+                              ])
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/25 rounded-md hover:bg-[#123c69]/5 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>Phone SMS</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => setDeleteTarget(reg)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-slate-200 rounded-md hover:bg-red-50 hover:border-red-200 disabled:opacity-50 transition-colors cursor-pointer"
                           >
@@ -650,6 +672,12 @@ export function RegistrationsView({
         busy={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => !deleting && setDeleteTarget(null)}
+      />
+
+      <PhoneSmsModal
+        open={smsRecipients.length > 0}
+        recipients={smsRecipients}
+        onClose={() => setSmsRecipients([])}
       />
     </div>
   );
