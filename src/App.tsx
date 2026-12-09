@@ -382,7 +382,7 @@ export function App() {
       await sendPasswordResetEmail(auth, email);
       setEmailAlreadyInUse(false);
       setAuthNotice(
-        `Password setup email sent to ${email}. Open the link, set @JCCSondu2026 as your password, then sign in right here.`
+        `Password setup email sent to ${email}. Open the link, set your admin secret password, then sign in right here.`
       );
     } catch (err) {
       setAuthError(
@@ -575,7 +575,7 @@ export function App() {
               {emailAlreadyInUse && (
                 <div className="pt-2 border-t border-red-200 text-xs text-slate-700 space-y-2">
                   <p>
-                    Send a one-click password setup email so you can sign in with this email and <span className="font-mono font-medium">@JCCSondu2026</span> without Google Sign-In:
+                    Send a one-click password setup email so you can sign in with this email and your admin secret password without Google Sign-In:
                   </p>
                   <button
                     type="button"
@@ -606,7 +606,7 @@ export function App() {
                     type="email"
                     value={passwordEmail}
                     onChange={(e) => setPasswordEmail(e.target.value)}
-                    placeholder="e.g. jabezpeter23@gmail.com"
+                    placeholder="Enter administrator email"
                     autoComplete="email"
                     required
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69]"
@@ -678,7 +678,7 @@ export function App() {
                     type="email"
                     value={manualGoogleEmail}
                     onChange={(e) => setManualGoogleEmail(e.target.value)}
-                    placeholder="e.g. jccsondusogoc@gmail.com"
+                    placeholder="Enter administrator Google email"
                     autoComplete="email"
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69]"
                   />
@@ -764,7 +764,7 @@ export function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           activeSection={activeSection}
-          adminEmail={user.email ?? user.displayName ?? 'Admin'}
+          adminLabel={user.displayName?.trim() || 'Administrator'}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenAddCongregant={() => {
             setEditingCongregant(null);

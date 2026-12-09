@@ -3,7 +3,7 @@ import type { AdminNavSection } from '../types';
 
 interface TopBarProps {
   activeSection: AdminNavSection;
-  adminEmail: string;
+  adminLabel: string;
   onOpenMobileMenu: () => void;
   onOpenAddCongregant: () => void;
 }
@@ -17,7 +17,7 @@ const SECTION_TITLES: Record<AdminNavSection, string> = {
 
 export function TopBar({
   activeSection,
-  adminEmail,
+  adminLabel,
   onOpenMobileMenu,
   onOpenAddCongregant,
 }: TopBarProps) {
@@ -47,7 +47,7 @@ export function TopBar({
 
       <div className="flex items-center gap-4 shrink-0">
         <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[220px]">
-          {adminEmail}
+          {adminLabel}
         </span>
         <button
           type="button"
