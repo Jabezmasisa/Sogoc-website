@@ -1,29 +1,40 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   MessageSquare,
   Pencil,
+  RotateCcw,
+  Save,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  AUTOMATION_CONSTRAINTS,
+  calculateSmsSegments,
   CONGREGANT_CONSTRAINTS,
+  DEFAULT_WELCOME_SMS_TEMPLATE,
   formatPhoneDisplay,
   isValidPhoneNumber,
   normalizePhoneNumber,
   REGISTRATION_CONSTRAINTS,
+  renderWelcomeSmsMessage,
 } from '../blueprintConstraints';
 import {
   approveCongregantRegistration,
   deleteCongregantRegistration,
   rejectCongregantRegistration,
 } from '../services/firestoreService';
-import type { CongregantRegistrationRecord, Gender } from '../types';
+import type {
+  CongregantRegistrationRecord,
+  Gender,
+  WelcomeAutomationConfig,
+} from '../types';
 import type { PhoneSmsRecipient } from '../utils/phoneSms';
 import { ConfirmModal } from './ConfirmModal';
 import { PhoneSmsModal } from './PhoneSmsModal';
@@ -32,6 +43,8 @@ interface RegistrationsViewProps {
   user: User;
   registrations: CongregantRegistrationRecord[];
   loading: boolean;
+  welcomeAutomation: WelcomeAutomationConfig | null;
+  onSaveWelcomeTemplate: (template: string) => Promise<void>;
 }
 
 type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -40,7 +53,12 @@ export function RegistrationsView({
   user,
   registrations,
   loading,
+  welcomeAutomation,
+  onSaveWelcomeTemplate,
 }: RegistrationsViewProps) {
+  const savedTemplate =
+    welcomeAutomation?.messageTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -49,7 +67,15 @@ export function RegistrationsView({
   const [actionBanner, setActionBanner] = useState<{
     type: 'success' | 'error';
     text: string;
+    recipient?: PhoneSmsRecipient;
   } | null>(null);
+
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [draftText, setDraftText] = useState(savedTemplate);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [copiedDraft, setCopiedDraft] = useState(false);
 
   const [editingReg, setEditingReg] = useState<CongregantRegistrationRecord | null>(null);
   const [editName, setEditName] = useState('');
@@ -62,6 +88,10 @@ export function RegistrationsView({
   const [smsRecipients, setSmsRecipients] = useState<PhoneSmsRecipient[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<CongregantRegistrationRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setDraftText(savedTemplate);
+  }, [savedTemplate]);
 
   const counts = useMemo(
     () => ({
@@ -128,6 +158,11 @@ export function RegistrationsView({
       setActionBanner({
         type: 'success',
         text: `${approved.name} approved and saved to the official Congregants directory.`,
+        recipient: {
+          id: approved.congregantId,
+          name: approved.name,
+          phoneNumber: approved.phoneNumber,
+        },
       });
     } catch (err) {
       setActionBanner({
@@ -246,32 +281,181 @@ export function RegistrationsView({
     }
   };
 
+  const handleSaveDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDraftError(null);
+    setDraftNotice(null);
+    const trimmed = draftText.trim();
+    if (!trimmed) {
+      setDraftError('Enter a welcome message draft before saving.');
+      return;
+    }
+    setSavingDraft(true);
+    try {
+      await onSaveWelcomeTemplate(trimmed);
+      setDraftNotice('Welcome & meeting schedule draft saved for manual Phone SMS sending.');
+    } catch (err) {
+      setDraftError(err instanceof Error ? err.message : 'Unable to save draft.');
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleCopyDraft = async () => {
+    const preview = renderWelcomeSmsMessage(draftText || savedTemplate, 'Friend');
+    try {
+      await navigator.clipboard.writeText(preview);
+      setCopiedDraft(true);
+      setTimeout(() => setCopiedDraft(false), 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
+  const draftStats = calculateSmsSegments(draftText);
+
   return (
     <div className="space-y-6">
       {actionBanner && (
         <div
-          className={`p-4 rounded-xl border text-sm flex items-start gap-2.5 ${
+          className={`p-4 rounded-xl border text-sm flex items-center justify-between gap-3 flex-wrap ${
             actionBanner.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-red-50 border-red-200 text-red-900'
           }`}
         >
-          {actionBanner.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-700" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          )}
-          <span className="flex-1">{actionBanner.text}</span>
-          <button
-            type="button"
-            onClick={() => setActionBanner(null)}
-            aria-label="Dismiss notification"
-            className="text-current/70 hover:text-current cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            {actionBanner.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-700" />
+            ) : (
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            )}
+            <span>{actionBanner.text}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {actionBanner.recipient && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (actionBanner.recipient) {
+                    setSmsRecipients([actionBanner.recipient]);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Send Welcome via Phone SMS</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActionBanner(null)}
+              aria-label="Dismiss notification"
+              className="p-1 text-current/70 hover:text-current cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
+
+      {/* New Member Welcome & Meeting Schedule Draft */}
+      <section className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              New Member Welcome &amp; Meeting Schedule Draft
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pre-filled automatically whenever you tap Phone SMS to encourage a new member and share JCC Sondu meeting times.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() => void handleCopyDraft()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {copiedDraft ? (
+                <Check className="w-3.5 h-3.5 text-emerald-700" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>{copiedDraft ? 'Copied' : 'Copy Draft'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftOpen((v) => !v);
+                setDraftError(null);
+                setDraftNotice(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/30 rounded-lg hover:bg-[#123c69]/5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{draftOpen ? 'Hide Editor' : 'Edit Draft'}</span>
+            </button>
+          </div>
+        </div>
+
+        {!draftOpen ? (
+          <p className="mt-3 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 whitespace-pre-line leading-relaxed">
+            {savedTemplate}
+          </p>
+        ) : (
+          <form onSubmit={handleSaveDraft} className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label htmlFor="welcome-draft-textarea" className="text-xs font-medium text-slate-700">
+                Message Template (use <span className="font-mono text-slate-900">{'{name}'}</span> for member’s name)
+              </label>
+              <span className="text-xs text-slate-500 tabular-nums">
+                {draftStats.length} / {AUTOMATION_CONSTRAINTS.templateMax} chars · {draftStats.segments} SMS{' '}
+                {draftStats.segments === 1 ? 'part' : 'parts'}
+              </span>
+            </div>
+            <textarea
+              id="welcome-draft-textarea"
+              rows={7}
+              value={draftText}
+              onChange={(e) => setDraftText(e.target.value)}
+              maxLength={AUTOMATION_CONSTRAINTS.templateMax}
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69] leading-relaxed"
+            />
+            {draftError && (
+              <div className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+                {draftError}
+              </div>
+            )}
+            {draftNotice && (
+              <div className="p-2.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+                {draftNotice}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftText(DEFAULT_WELCOME_SMS_TEMPLATE);
+                  setDraftError(null);
+                  setDraftNotice(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset to Website Schedule</span>
+              </button>
+              <button
+                type="submit"
+                disabled={savingDraft}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingDraft ? 'Saving...' : 'Save Draft'}</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
 
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -677,6 +861,8 @@ export function RegistrationsView({
       <PhoneSmsModal
         open={smsRecipients.length > 0}
         recipients={smsRecipients}
+        welcomeTemplate={savedTemplate}
+        defaultPreset="welcome"
         onClose={() => setSmsRecipients([])}
       />
     </div>

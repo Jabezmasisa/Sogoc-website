@@ -1,22 +1,55 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, ExternalLink, MessageSquare, Smartphone, X } from 'lucide-react';
-import { formatPhoneDisplay } from '../blueprintConstraints';
+import {
+  calculateSmsSegments,
+  DEFAULT_WELCOME_SMS_TEMPLATE,
+  formatPhoneDisplay,
+  renderWelcomeSmsMessage,
+} from '../blueprintConstraints';
 import {
   buildPhoneSmsHref,
   chunkSmsRecipients,
-  getSmsSegmentCount,
   type PhoneSmsRecipient,
 } from '../utils/phoneSms';
+
+export type PhoneSmsPreset = 'welcome' | 'greeting';
 
 interface PhoneSmsModalProps {
   open: boolean;
   recipients: PhoneSmsRecipient[];
+  welcomeTemplate?: string;
+  defaultPreset?: PhoneSmsPreset;
   onClose: () => void;
 }
 
 const BATCH_SIZE = 10;
 
-export function PhoneSmsModal({ open, recipients, onClose }: PhoneSmsModalProps) {
+function buildPresetMessage(
+  preset: PhoneSmsPreset,
+  recipients: PhoneSmsRecipient[],
+  welcomeTemplate: string
+): string {
+  if (preset === 'welcome') {
+    const targetName =
+      recipients.length === 1 ? recipients[0].name : 'Beloved Member';
+    return renderWelcomeSmsMessage(welcomeTemplate, targetName);
+  }
+  if (recipients.length === 1) {
+    const firstName = recipients[0].name.trim().split(/\s+/)[0] || 'Friend';
+    return `Hello ${firstName}, greetings from JCC Sondu! `;
+  }
+  return 'Greetings from JCC Sondu! ';
+}
+
+export function PhoneSmsModal({
+  open,
+  recipients,
+  welcomeTemplate,
+  defaultPreset = 'welcome',
+  onClose,
+}: PhoneSmsModalProps) {
+  const activeTemplate = welcomeTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+  const [preset, setPreset] = useState<PhoneSmsPreset>(defaultPreset);
   const [message, setMessage] = useState('');
   const [showAllRecipients, setShowAllRecipients] = useState(false);
   const [copiedNumbers, setCopiedNumbers] = useState(false);
@@ -37,24 +70,24 @@ export function PhoneSmsModal({ open, recipients, onClose }: PhoneSmsModalProps)
   );
 
   useEffect(() => {
-    if (!open) return;
-    if (uniqueRecipients.length === 1) {
-      const firstName = uniqueRecipients[0].name.trim().split(/\s+/)[0] || 'Friend';
-      setMessage(`Hello ${firstName}, greetings from JCC Sondu! `);
-    } else {
-      setMessage('Greetings from JCC Sondu! ');
-    }
+    if (!open || uniqueRecipients.length === 0) return;
+    setPreset(defaultPreset);
+    setMessage(buildPresetMessage(defaultPreset, uniqueRecipients, activeTemplate));
     setShowAllRecipients(false);
     setCopiedNumbers(false);
     setCopiedMessage(false);
-  }, [open, uniqueRecipients]);
+  }, [open, uniqueRecipients, defaultPreset, activeTemplate]);
 
   if (!open || uniqueRecipients.length === 0) return null;
 
   const isSingle = uniqueRecipients.length === 1;
-  const charCount = message.length;
-  const segments = getSmsSegmentCount(message);
+  const smsStats = calculateSmsSegments(message);
   const allNumbersText = uniqueRecipients.map((r) => r.phoneNumber).join(', ');
+
+  const handleSelectPreset = (nextPreset: PhoneSmsPreset) => {
+    setPreset(nextPreset);
+    setMessage(buildPresetMessage(nextPreset, uniqueRecipients, activeTemplate));
+  };
 
   const handleCopyNumbers = async () => {
     try {
@@ -89,7 +122,7 @@ export function PhoneSmsModal({ open, recipients, onClose }: PhoneSmsModalProps)
       aria-modal="true"
       aria-labelledby="phone-sms-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6">
+      <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#123c69]/10 text-[#123c69] flex items-center justify-center shrink-0">
@@ -178,6 +211,38 @@ export function PhoneSmsModal({ open, recipients, onClose }: PhoneSmsModalProps)
             )}
           </div>
 
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-medium text-slate-600">Draft Preset</span>
+            <div
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
+              role="group"
+              aria-label="Message draft preset"
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectPreset('welcome')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  preset === 'welcome'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Welcome &amp; Meetings
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPreset('greeting')}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  preset === 'greeting'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Quick Greeting
+              </button>
+            </div>
+          </div>
+
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label
@@ -187,16 +252,17 @@ export function PhoneSmsModal({ open, recipients, onClose }: PhoneSmsModalProps)
                 Message Draft
               </label>
               <span className="text-xs text-slate-500 tabular-nums">
-                {charCount} chars · {segments} SMS {segments === 1 ? 'part' : 'parts'}
+                {smsStats.length} chars · {smsStats.segments} SMS{' '}
+                {smsStats.segments === 1 ? 'part' : 'parts'}
               </span>
             </div>
             <textarea
               id="phone-sms-body"
-              rows={4}
+              rows={7}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Write your message here before opening your phone's SMS app..."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69]"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69] leading-relaxed"
             />
             <p className="mt-1.5 text-xs text-slate-500">
               You can review or edit the message inside your phone’s SMS app before tapping Send.

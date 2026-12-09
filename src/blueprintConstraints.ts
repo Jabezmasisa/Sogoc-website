@@ -87,10 +87,16 @@ export const AUTOMATION_CONSTRAINTS = {
 } as const;
 
 export const DEFAULT_WELCOME_SMS_TEMPLATE =
-  'Karibu JCC Sondu, {name}! Your congregant registration at Sondu Gospel Centre has been approved. Join us Sundays for worship and fellowship.';
+  'Karibu JCC Sondu, {name}! We are blessed to have you in our church family at Sondu Gospel Centre (next to Crystal Hill Academy). May God strengthen and encourage you in faith. Join our meetings:\n' +
+  '- Sunday: Intercessory 8:30-9:30 AM, 1st Service 9:30-10:30 AM, Praise & Worship 10:30-11:30 AM, 2nd Service 11:30 AM-12:30 PM\n' +
+  '- Tue: HBC Home Fellowship 5:00-6:00 PM\n' +
+  '- Thu: Bible Study 5:00-6:00 PM\n' +
+  '- Fri: Kesha 9:00 PM till late\n' +
+  '- Daily: Dawn & Evening Prayers in the sanctuary.\n' +
+  'We look forward to worshipping with you!';
 
 export function renderWelcomeSmsMessage(template: string, congregantName: string): string {
-  const cleanName = congregantName.trim() || 'Friend';
+  const cleanName = congregantName.trim() || 'Beloved Member';
   const rendered = template.replace(/\{name\}/gi, cleanName).trim();
   return rendered.slice(0, AUTOMATION_CONSTRAINTS.templateMax);
 }

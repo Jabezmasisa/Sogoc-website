@@ -16,6 +16,7 @@ import { PhoneSmsModal } from './PhoneSmsModal';
 interface CongregantsViewProps {
   congregants: CongregantRecord[];
   loading: boolean;
+  welcomeTemplate: string;
   onAdd: () => void;
   onEdit: (record: CongregantRecord) => void;
   onDelete: (id: string) => Promise<void>;
@@ -26,6 +27,7 @@ type GenderFilter = 'All' | Gender;
 export function CongregantsView({
   congregants,
   loading,
+  welcomeTemplate,
   onAdd,
   onEdit,
   onDelete,
@@ -383,6 +385,7 @@ export function CongregantsView({
       <PhoneSmsModal
         open={smsRecipients.length > 0}
         recipients={smsRecipients}
+        welcomeTemplate={welcomeTemplate}
         onClose={() => setSmsRecipients([])}
       />
     </div>

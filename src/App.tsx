@@ -26,6 +26,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import { auth, googleProvider } from './firebase';
 import {
+  DEFAULT_WELCOME_SMS_TEMPLATE,
   isValidAdminEmailAddress,
   normalizeEmail,
 } from './blueprintConstraints';
@@ -33,11 +34,13 @@ import {
   createCongregant,
   deleteCongregant,
   ensureAdminPassSession,
+  saveWelcomeAutomation,
   subscribeAdminEmails,
   subscribeAdminNumbers,
   subscribeAdmins,
   subscribeCongregantRegistrations,
   subscribeCongregants,
+  subscribeWelcomeAutomation,
   updateCongregant,
   verifyUserIsAdmin,
 } from './services/firestoreService';
@@ -50,6 +53,7 @@ import type {
   CongregantRecord,
   CongregantRegistrationRecord,
   Gender,
+  WelcomeAutomationConfig,
 } from './types';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -85,6 +89,7 @@ export function App() {
   const [adminNumbers, setAdminNumbers] = useState<AdminNumberRecord[]>([]);
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
   const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
+  const [welcomeAutomation, setWelcomeAutomation] = useState<WelcomeAutomationConfig | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const [fatalDataError, setFatalDataError] = useState<Error | null>(null);
 
@@ -184,12 +189,18 @@ export function App() {
       (err) => setFatalDataError(err)
     );
 
+    const unsubWelcome = subscribeWelcomeAutomation(
+      (config) => setWelcomeAutomation(config),
+      (err) => setFatalDataError(err)
+    );
+
     return () => {
       unsubCongregants();
       unsubRegistrations();
       unsubNumbers();
       unsubAdmins();
       unsubAdminEmails();
+      unsubWelcome();
     };
   }, [authReady, user, isAdmin]);
 
@@ -404,6 +415,21 @@ export function App() {
         user.uid
       );
     }
+  };
+
+  const handleSaveWelcomeTemplate = async (messageTemplate: string) => {
+    if (!user) return;
+    await saveWelcomeAutomation(
+      {
+        enabled: false,
+        autoSendOnManualAdd: false,
+        senderNumber: '',
+        senderLabel: 'Phone SMS',
+        messageTemplate,
+      },
+      user,
+      welcomeAutomation
+    );
   };
 
   if (!authReady || (checkingAdmin && !signingIn)) {
@@ -751,6 +777,8 @@ export function App() {
               user={user}
               registrations={registrations}
               loading={dataLoading}
+              welcomeAutomation={welcomeAutomation}
+              onSaveWelcomeTemplate={handleSaveWelcomeTemplate}
             />
           )}
 
@@ -758,6 +786,9 @@ export function App() {
             <CongregantsView
               congregants={congregants}
               loading={dataLoading}
+              welcomeTemplate={
+                welcomeAutomation?.messageTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE
+              }
               onAdd={() => {
                 setEditingCongregant(null);
                 setCongregantModalOpen(true);
