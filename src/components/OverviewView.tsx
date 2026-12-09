@@ -1,8 +1,6 @@
 import {
-  AlertCircle,
   CheckCircle2,
   ClipboardCheck,
-  MessageSquare,
   Phone,
   UserPlus,
   Users,
@@ -13,18 +11,13 @@ import type {
   AdminNumberRecord,
   CongregantRecord,
   CongregantRegistrationRecord,
-  SmsCampaignRecord,
-  SmsGatewayConfig,
-  WelcomeAutomationConfig,
 } from '../types';
 
 interface OverviewViewProps {
   congregants: CongregantRecord[];
+  registrations: CongregantRegistrationRecord[];
   pendingRegistrations: CongregantRegistrationRecord[];
-  welcomeAutomation: WelcomeAutomationConfig | null;
   adminNumbers: AdminNumberRecord[];
-  campaigns: SmsCampaignRecord[];
-  smsConfig: SmsGatewayConfig;
   loading: boolean;
   onNavigate: (section: AdminNavSection) => void;
   onOpenAddCongregant: () => void;
@@ -32,11 +25,9 @@ interface OverviewViewProps {
 
 export function OverviewView({
   congregants,
+  registrations,
   pendingRegistrations,
-  welcomeAutomation,
   adminNumbers,
-  campaigns,
-  smsConfig,
   loading,
   onNavigate,
   onOpenAddCongregant,
@@ -44,11 +35,13 @@ export function OverviewView({
   const maleCount = congregants.filter((c) => c.gender === 'Male').length;
   const femaleCount = congregants.filter((c) => c.gender === 'Female').length;
   const otherCount = congregants.filter((c) => c.gender === 'Other').length;
+  const approvedCount = registrations.filter((r) => r.status === 'approved').length;
+  const rejectedCount = registrations.filter((r) => r.status === 'rejected').length;
   const defaultNumber =
     adminNumbers.find((n) => n.isDefault) ?? adminNumbers[0] ?? null;
 
   const recentCongregants = congregants.slice(0, 5);
-  const recentCampaigns = campaigns.slice(0, 5);
+  const recentPending = pendingRegistrations.slice(0, 5);
 
   return (
     <div className="space-y-6">
@@ -62,10 +55,7 @@ export function OverviewView({
                 {pendingRegistrations.length === 1 ? 'registration' : 'registrations'} awaiting admin approval
               </p>
               <p className="text-xs text-amber-800 mt-0.5">
-                Review submitted details to approve into the Congregants directory
-                {welcomeAutomation?.enabled
-                  ? ' and automatically send a welcome SMS.'
-                  : ' or configure automated welcome SMS.'}
+                Review submitted details to approve and save them into the official Congregants directory.
               </p>
             </div>
           </div>
@@ -100,7 +90,51 @@ export function OverviewView({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
-            <span>Active Admin Number</span>
+            <span>Pending Approvals</span>
+            <ClipboardCheck className="w-4 h-4 text-slate-400" />
+          </div>
+          {loading ? (
+            <div className="h-8 w-16 bg-slate-100 rounded animate-pulse" />
+          ) : (
+            <p className="text-2xl font-bold text-slate-900 tabular-nums">
+              {pendingRegistrations.length}
+            </p>
+          )}
+          <p className="mt-1.5 text-xs text-slate-500">
+            {pendingRegistrations.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('registrations')}
+                className="font-medium text-[#123c69] hover:underline cursor-pointer"
+              >
+                Review pending submissions →
+              </button>
+            ) : (
+              'All website registrations reviewed'
+            )}
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
+            <span>Approved Registrations</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          {loading ? (
+            <div className="h-8 w-16 bg-slate-100 rounded animate-pulse" />
+          ) : (
+            <p className="text-2xl font-bold text-slate-900 tabular-nums">
+              {approvedCount}
+            </p>
+          )}
+          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+            {registrations.length} total received · {rejectedCount} rejected
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
+            <span>Primary Admin Number</span>
             <Phone className="w-4 h-4 text-slate-400" />
           </div>
           {loading ? (
@@ -116,60 +150,16 @@ export function OverviewView({
             </>
           ) : (
             <>
-              <p className="text-base font-semibold text-amber-700">Not Configured</p>
+              <p className="text-base font-semibold text-slate-700">Not Saved</p>
               <button
                 type="button"
                 onClick={() => onNavigate('admin-numbers')}
                 className="mt-1.5 text-xs font-medium text-[#123c69] hover:underline cursor-pointer"
               >
-                Add admin number →
+                Manage admin contacts →
               </button>
             </>
           )}
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
-            <span>Mass SMS Campaigns</span>
-            <MessageSquare className="w-4 h-4 text-slate-400" />
-          </div>
-          {loading ? (
-            <div className="h-8 w-16 bg-slate-100 rounded animate-pulse" />
-          ) : (
-            <p className="text-2xl font-bold text-slate-900 tabular-nums">
-              {campaigns.length}
-            </p>
-          )}
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            {campaigns.reduce((acc, c) => acc + c.sentCount, 0)} messages delivered
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
-            <span>SMS Carrier Gateway</span>
-            {smsConfig.configured ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-amber-600" />
-            )}
-          </div>
-          <p className="text-lg font-semibold text-slate-900">
-            {smsConfig.configured
-              ? smsConfig.provider === 'android_sim'
-                ? 'Android SIM Gateway'
-                : smsConfig.provider === 'africastalking'
-                ? "Africa's Talking"
-                : 'Twilio SMS'
-              : 'Gateway Setup Needed'}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-500 truncate">
-            {smsConfig.configured
-              ? smsConfig.senderHint
-                ? `Active · ${smsConfig.senderHint}`
-                : 'Server carrier dispatch ready'
-              : 'Set Android SIM or carrier env vars'}
-          </p>
         </div>
       </div>
 
@@ -239,14 +229,14 @@ export function OverviewView({
         <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-slate-900">
-              Recent Mass SMS Campaigns
+              Pending Registrations
             </h2>
             <button
               type="button"
-              onClick={() => onNavigate('campaigns')}
+              onClick={() => onNavigate('registrations')}
               className="text-xs font-medium text-[#123c69] hover:underline cursor-pointer whitespace-nowrap"
             >
-              View History
+              Review Queue
             </button>
           </div>
 
@@ -256,47 +246,44 @@ export function OverviewView({
                 <div key={row} className="h-9 bg-slate-100 rounded animate-pulse" />
               ))}
             </div>
-          ) : recentCampaigns.length === 0 ? (
+          ) : recentPending.length === 0 ? (
             <div className="p-8 text-center">
               <p className="text-sm text-slate-600 mb-4">
-                No mass SMS campaigns dispatched yet. Add an admin number and compose your first announcement.
+                No pending congregant registrations right now. New submissions from the website appear here for approval.
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate('mass-sms')}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer"
+                onClick={() => onNavigate('registrations')}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
               >
-                <MessageSquare className="w-4 h-4" />
-                Compose Mass SMS
+                <ClipboardCheck className="w-4 h-4" />
+                View All Registrations
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {recentCampaigns.map((camp) => (
-                <div key={camp.id} className="px-5 py-3 hover:bg-slate-50/70">
-                  <div className="flex items-center justify-between gap-3 mb-1">
-                    <span className="text-xs font-medium text-slate-900 truncate">
-                      To: {camp.targetFilter} ({camp.recipientCount})
-                    </span>
-                    <span
-                      className={`text-xs font-medium whitespace-nowrap ${
-                        camp.status === 'sent'
-                          ? 'text-emerald-700'
-                          : camp.status === 'partial'
-                          ? 'text-amber-700'
-                          : 'text-red-700'
-                      }`}
-                    >
-                      {camp.status === 'sent'
-                        ? `Sent (${camp.sentCount})`
-                        : camp.status === 'partial'
-                        ? `Partial (${camp.sentCount}/${camp.recipientCount})`
-                        : `Failed (${camp.failedCount})`}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 line-clamp-1">{camp.message}</p>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
+                    <th className="py-2.5 px-5">Applicant</th>
+                    <th className="py-2.5 px-4">Gender</th>
+                    <th className="py-2.5 px-5 text-right">Phone Number</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {recentPending.map((reg) => (
+                    <tr key={reg.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-5 font-medium text-slate-900">
+                        {reg.name}
+                      </td>
+                      <td className="py-2.5 px-4 text-slate-600">{reg.gender}</td>
+                      <td className="py-2.5 px-5 text-right font-mono-tabular text-slate-700">
+                        {formatPhoneDisplay(reg.phoneNumber)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>

@@ -1,10 +1,8 @@
 import {
   ArrowLeft,
   ClipboardCheck,
-  History,
   LayoutDashboard,
   LogOut,
-  MessageSquare,
   Phone,
   Users,
   X,
@@ -30,9 +28,7 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'registrations', label: 'Registrations', icon: ClipboardCheck },
   { id: 'congregants', label: 'Congregants', icon: Users },
-  { id: 'mass-sms', label: 'Mass SMS', icon: MessageSquare },
-  { id: 'admin-numbers', label: 'Admin Numbers', icon: Phone },
-  { id: 'campaigns', label: 'Campaign History', icon: History },
+  { id: 'admin-numbers', label: 'Admin Access & Numbers', icon: Phone },
 ];
 
 export function Sidebar({

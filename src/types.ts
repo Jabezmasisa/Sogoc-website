@@ -1,9 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type Gender = 'Male' | 'Female' | 'Other';
-export type TargetFilter = 'All' | 'Male' | 'Female' | 'Other' | 'Custom' | 'New Congregant';
-export type CampaignStatus = 'sent' | 'partial' | 'failed';
-export type RecipientStatus = 'sent' | 'failed';
 export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
 export type WelcomeSmsStatus = 'not_sent' | 'sent' | 'failed';
 
@@ -11,9 +8,7 @@ export type AdminNavSection =
   | 'overview'
   | 'registrations'
   | 'congregants'
-  | 'mass-sms'
-  | 'admin-numbers'
-  | 'campaigns';
+  | 'admin-numbers';
 
 export interface AdminUserRecord {
   id: string;
@@ -70,6 +65,10 @@ export interface CongregantRegistrationRecord {
   updatedAt: Timestamp | null;
 }
 
+export type TargetFilter = 'All' | 'Male' | 'Female' | 'Other' | 'Custom' | 'New Congregant';
+export type CampaignStatus = 'sent' | 'partial' | 'failed';
+export type RecipientStatus = 'sent' | 'failed';
+
 export interface WelcomeAutomationConfig {
   enabled: boolean;
   autoSendOnManualAdd: boolean;
@@ -110,25 +109,6 @@ export interface SmsCampaignRecipientRecord {
   createdAt: Timestamp | null;
 }
 
-export interface SmsGatewayConfig {
-  configured: boolean;
-  provider: 'android_sim' | 'africastalking' | 'twilio' | null;
-  simMode?: 'textbee' | 'smsgate' | 'traccar' | 'webhook' | null;
-  senderHint: string | null;
-}
-
-export interface SmsGatewayVerifyResponse {
-  ok: boolean;
-  configured?: boolean;
-  provider?: string | null;
-  simMode?: string | null;
-  accountStatus?: string;
-  accountType?: string;
-  friendlyName?: string;
-  senderHint?: string | null;
-  error?: string;
-}
-
 export interface SmsDispatchResultItem {
   congregantId: string;
   congregantName: string;
@@ -136,15 +116,4 @@ export interface SmsDispatchResultItem {
   status: RecipientStatus;
   providerMessageId: string;
   error: string;
-}
-
-export interface SmsDispatchResponse {
-  ok: boolean;
-  configured: boolean;
-  provider: string;
-  status: CampaignStatus;
-  sentCount: number;
-  failedCount: number;
-  errorMessage: string;
-  results: SmsDispatchResultItem[];
 }

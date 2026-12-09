@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   Download,
-  MessageSquare,
   Pencil,
   Search,
   Trash2,
@@ -17,7 +16,6 @@ interface CongregantsViewProps {
   onAdd: () => void;
   onEdit: (record: CongregantRecord) => void;
   onDelete: (id: string) => Promise<void>;
-  onSendSmsToSelected: (selectedIds: string[]) => void;
 }
 
 type GenderFilter = 'All' | Gender;
@@ -28,11 +26,9 @@ export function CongregantsView({
   onAdd,
   onEdit,
   onDelete,
-  onSendSmsToSelected,
 }: CongregantsViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('All');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<CongregantRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -51,39 +47,11 @@ export function CongregantsView({
     });
   }, [congregants, genderFilter, searchQuery]);
 
-  const allFilteredSelected =
-    filtered.length > 0 && filtered.every((c) => selectedIds.has(c.id));
-
-  const toggleSelectAll = () => {
-    if (allFilteredSelected) {
-      const next = new Set(selectedIds);
-      for (const item of filtered) next.delete(item.id);
-      setSelectedIds(next);
-    } else {
-      const next = new Set(selectedIds);
-      for (const item of filtered) next.add(item.id);
-      setSelectedIds(next);
-    }
-  };
-
-  const toggleOne = (id: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    setSelectedIds(next);
-  };
-
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
       await onDelete(deleteTarget.id);
-      const next = new Set(selectedIds);
-      next.delete(deleteTarget.id);
-      setSelectedIds(next);
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -110,8 +78,6 @@ export function CongregantsView({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
-
-  const selectedCount = selectedIds.size;
 
   return (
     <div className="space-y-4">
@@ -152,16 +118,6 @@ export function CongregantsView({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {selectedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onSendSmsToSelected(Array.from(selectedIds))}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-[#d49a2a] rounded-lg hover:bg-[#b9821e] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span className="tabular-nums">Message Selected ({selectedCount})</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={handleExportCsv}
@@ -195,7 +151,7 @@ export function CongregantsView({
               No congregants in the directory
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto mb-5">
-              Store congregants’ full names, gender, and phone numbers so admins can update records and dispatch mass SMS announcements.
+              Store congregants’ full names, gender, and phone numbers in the official church directory.
             </p>
             <button
               type="button"
@@ -230,16 +186,7 @@ export function CongregantsView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
-                  <th className="py-3 pl-5 pr-2 w-10">
-                    <input
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      onChange={toggleSelectAll}
-                      aria-label="Select all visible congregants"
-                      className="w-4 h-4 rounded border-slate-300 text-[#123c69] focus:ring-[#123c69] cursor-pointer"
-                    />
-                  </th>
-                  <th className="py-3 px-4">Full Name</th>
+                  <th className="py-3 pl-5 pr-4">Full Name</th>
                   <th className="py-3 px-4">Gender</th>
                   <th className="py-3 px-4">Phone Number</th>
                   <th className="py-3 px-4 hidden sm:table-cell">Added</th>
@@ -248,7 +195,6 @@ export function CongregantsView({
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filtered.map((person) => {
-                  const isChecked = selectedIds.has(person.id);
                   const createdDate = person.createdAt
                     ? person.createdAt.toDate().toLocaleDateString('en-KE', {
                         year: 'numeric',
@@ -258,22 +204,8 @@ export function CongregantsView({
                     : 'Saving...';
 
                   return (
-                    <tr
-                      key={person.id}
-                      className={`transition-colors ${
-                        isChecked ? 'bg-[#123c69]/[0.03]' : 'hover:bg-slate-50/80'
-                      }`}
-                    >
-                      <td className="py-2.5 pl-5 pr-2">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => toggleOne(person.id)}
-                          aria-label={`Select ${person.name}`}
-                          className="w-4 h-4 rounded border-slate-300 text-[#123c69] focus:ring-[#123c69] cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-4 font-medium text-slate-900">
+                    <tr key={person.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2.5 pl-5 pr-4 font-medium text-slate-900">
                         {person.name}
                       </td>
                       <td className="py-2.5 px-4 text-slate-600">{person.gender}</td>

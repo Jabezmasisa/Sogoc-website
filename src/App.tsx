@@ -26,29 +26,22 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import { auth, googleProvider } from './firebase';
 import {
-  DEFAULT_WELCOME_SMS_TEMPLATE,
   isValidAdminEmailAddress,
   normalizeEmail,
-  renderWelcomeSmsMessage,
 } from './blueprintConstraints';
 import {
   createCongregant,
   deleteCongregant,
   ensureAdminPassSession,
-  logSmsCampaign,
   subscribeAdminEmails,
   subscribeAdminNumbers,
   subscribeAdmins,
   subscribeCongregantRegistrations,
   subscribeCongregants,
-  subscribeSmsCampaigns,
-  subscribeWelcomeAutomation,
   updateCongregant,
-  updateRegistrationWelcomeStatus,
   verifyUserIsAdmin,
 } from './services/firestoreService';
 import { verifyAdminSecretPassword } from './services/authApi';
-import { dispatchMassSms, fetchSmsGatewayConfig } from './services/smsApi';
 import type {
   AdminEmailRecord,
   AdminNavSection,
@@ -57,19 +50,13 @@ import type {
   CongregantRecord,
   CongregantRegistrationRecord,
   Gender,
-  SmsCampaignRecord,
-  SmsDispatchResponse,
-  SmsGatewayConfig,
-  WelcomeAutomationConfig,
 } from './types';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { OverviewView } from './components/OverviewView';
 import { RegistrationsView } from './components/RegistrationsView';
 import { CongregantsView } from './components/CongregantsView';
-import { MassSmsView } from './components/MassSmsView';
 import { AdminNumbersView } from './components/AdminNumbersView';
-import { CampaignHistoryView } from './components/CampaignHistoryView';
 import { CongregantModal } from './components/CongregantModal';
 
 export function App() {
@@ -95,24 +82,14 @@ export function App() {
 
   const [congregants, setCongregants] = useState<CongregantRecord[]>([]);
   const [registrations, setRegistrations] = useState<CongregantRegistrationRecord[]>([]);
-  const [welcomeAutomation, setWelcomeAutomation] = useState<WelcomeAutomationConfig | null>(null);
   const [adminNumbers, setAdminNumbers] = useState<AdminNumberRecord[]>([]);
-  const [campaigns, setCampaigns] = useState<SmsCampaignRecord[]>([]);
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
   const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [fatalDataError, setFatalDataError] = useState<Error | null>(null);
 
-  const [smsConfig, setSmsConfig] = useState<SmsGatewayConfig>({
-    configured: false,
-    provider: null,
-    simMode: null,
-    senderHint: null,
-  });
-
   const [congregantModalOpen, setCongregantModalOpen] = useState(false);
   const [editingCongregant, setEditingCongregant] = useState<CongregantRecord | null>(null);
-  const [preselectedSmsIds, setPreselectedSmsIds] = useState<string[]>([]);
 
   const passwordSignInInProgressRef = useRef(false);
 
@@ -157,9 +134,7 @@ export function App() {
     if (!authReady || !user || !isAdmin) {
       setCongregants([]);
       setRegistrations([]);
-      setWelcomeAutomation(null);
       setAdminNumbers([]);
-      setCampaigns([]);
       setAdmins([]);
       setAdminEmails([]);
       setDataLoading(false);
@@ -167,10 +142,10 @@ export function App() {
     }
 
     setDataLoading(true);
-    let loadedFlags = { c: false, n: false, s: false, r: false };
-    const markLoaded = (key: 'c' | 'n' | 's' | 'r') => {
+    let loadedFlags = { c: false, n: false, r: false };
+    const markLoaded = (key: 'c' | 'n' | 'r') => {
       loadedFlags = { ...loadedFlags, [key]: true };
-      if (loadedFlags.c && loadedFlags.n && loadedFlags.s && loadedFlags.r) {
+      if (loadedFlags.c && loadedFlags.n && loadedFlags.r) {
         setDataLoading(false);
       }
     };
@@ -191,23 +166,10 @@ export function App() {
       (err) => setFatalDataError(err)
     );
 
-    const unsubWelcomeAuto = subscribeWelcomeAutomation(
-      (config) => setWelcomeAutomation(config),
-      (err) => setFatalDataError(err)
-    );
-
     const unsubNumbers = subscribeAdminNumbers(
       (items) => {
         setAdminNumbers(items);
         markLoaded('n');
-      },
-      (err) => setFatalDataError(err)
-    );
-
-    const unsubCampaigns = subscribeSmsCampaigns(
-      (items) => {
-        setCampaigns(items);
-        markLoaded('s');
       },
       (err) => setFatalDataError(err)
     );
@@ -222,14 +184,10 @@ export function App() {
       (err) => setFatalDataError(err)
     );
 
-    void fetchSmsGatewayConfig().then(setSmsConfig);
-
     return () => {
       unsubCongregants();
       unsubRegistrations();
-      unsubWelcomeAuto();
       unsubNumbers();
-      unsubCampaigns();
       unsubAdmins();
       unsubAdminEmails();
     };
@@ -424,85 +382,10 @@ export function App() {
     setActiveSection('overview');
   };
 
-  const handleSendWelcomeSms = async (params: {
-    congregantId: string;
-    name: string;
-    phoneNumber: string;
-    registrationId?: string;
-    senderNumberOverride?: string;
-    senderLabelOverride?: string;
-    templateOverride?: string;
-  }): Promise<SmsDispatchResponse> => {
-    if (!user) {
-      throw new Error('Administrator session required.');
-    }
-    const defaultNumber =
-      adminNumbers.find((n) => n.isDefault) ?? adminNumbers[0] ?? null;
-    const senderNumber =
-      params.senderNumberOverride ||
-      welcomeAutomation?.senderNumber ||
-      defaultNumber?.phoneNumber ||
-      '';
-    const matchedSender = adminNumbers.find((n) => n.phoneNumber === senderNumber);
-    const senderLabel =
-      params.senderLabelOverride ||
-      matchedSender?.label ||
-      welcomeAutomation?.senderLabel ||
-      defaultNumber?.label ||
-      'Admin Line';
-
-    if (!senderNumber) {
-      throw new Error('Add an Admin Sender Number before dispatching welcome SMS.');
-    }
-
-    const template =
-      params.templateOverride ||
-      welcomeAutomation?.messageTemplate ||
-      DEFAULT_WELCOME_SMS_TEMPLATE;
-    const bodyText = renderWelcomeSmsMessage(template, params.name);
-
-    const response = await dispatchMassSms({
-      user,
-      senderNumber,
-      message: bodyText,
-      recipients: [
-        {
-          id: params.congregantId,
-          name: params.name,
-          phoneNumber: params.phoneNumber,
-        },
-      ],
-    });
-
-    await logSmsCampaign({
-      senderNumber,
-      senderLabel,
-      message: bodyText,
-      targetFilter: 'New Congregant',
-      sentCount: response.sentCount,
-      failedCount: response.failedCount,
-      status: response.status,
-      provider: response.provider,
-      errorMessage: response.errorMessage,
-      results: response.results,
-      user,
-    });
-
-    if (params.registrationId) {
-      await updateRegistrationWelcomeStatus(
-        params.registrationId,
-        response.ok && response.status === 'sent' ? 'sent' : 'failed'
-      );
-    }
-
-    return response;
-  };
-
   const handleSaveCongregant = async (payload: {
     name: string;
     gender: Gender;
     phoneNumber: string;
-    sendWelcomeSms?: boolean;
   }) => {
     if (!user) return;
     if (editingCongregant) {
@@ -512,7 +395,7 @@ export function App() {
         phoneNumber: payload.phoneNumber,
       });
     } else {
-      const newId = await createCongregant(
+      await createCongregant(
         {
           name: payload.name,
           gender: payload.gender,
@@ -520,13 +403,6 @@ export function App() {
         },
         user.uid
       );
-      if (payload.sendWelcomeSms) {
-        await handleSendWelcomeSms({
-          congregantId: newId,
-          name: payload.name,
-          phoneNumber: payload.phoneNumber,
-        });
-      }
     }
   };
 
@@ -852,18 +728,15 @@ export function App() {
             setEditingCongregant(null);
             setCongregantModalOpen(true);
           }}
-          onGoToMassSms={() => setActiveSection('mass-sms')}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeSection === 'overview' && (
             <OverviewView
               congregants={congregants}
+              registrations={registrations}
               pendingRegistrations={pendingRegistrations}
-              welcomeAutomation={welcomeAutomation}
               adminNumbers={adminNumbers}
-              campaigns={campaigns}
-              smsConfig={smsConfig}
               loading={dataLoading}
               onNavigate={setActiveSection}
               onOpenAddCongregant={() => {
@@ -877,12 +750,7 @@ export function App() {
             <RegistrationsView
               user={user}
               registrations={registrations}
-              adminNumbers={adminNumbers}
-              welcomeAutomation={welcomeAutomation}
-              smsConfig={smsConfig}
               loading={dataLoading}
-              onNavigate={setActiveSection}
-              onSendWelcomeSms={handleSendWelcomeSms}
             />
           )}
 
@@ -899,22 +767,6 @@ export function App() {
                 setCongregantModalOpen(true);
               }}
               onDelete={deleteCongregant}
-              onSendSmsToSelected={(ids) => {
-                setPreselectedSmsIds(ids);
-                setActiveSection('mass-sms');
-              }}
-            />
-          )}
-
-          {activeSection === 'mass-sms' && (
-            <MassSmsView
-              user={user}
-              congregants={congregants}
-              adminNumbers={adminNumbers}
-              smsConfig={smsConfig}
-              preselectedCongregantIds={preselectedSmsIds}
-              onClearPreselection={() => setPreselectedSmsIds([])}
-              onNavigate={setActiveSection}
             />
           )}
 
@@ -927,22 +779,12 @@ export function App() {
               loading={dataLoading}
             />
           )}
-
-          {activeSection === 'campaigns' && (
-            <CampaignHistoryView
-              campaigns={campaigns}
-              loading={dataLoading}
-              onNavigate={setActiveSection}
-            />
-          )}
         </main>
       </div>
 
       <CongregantModal
         open={congregantModalOpen}
         editingRecord={editingCongregant}
-        defaultSendWelcomeSms={Boolean(welcomeAutomation?.autoSendOnManualAdd)}
-        hasSenderNumber={adminNumbers.length > 0}
         onClose={() => setCongregantModalOpen(false)}
         onSave={handleSaveCongregant}
       />

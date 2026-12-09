@@ -1,4 +1,4 @@
-import { Menu, MessageSquare, UserPlus } from 'lucide-react';
+import { Menu, UserPlus } from 'lucide-react';
 import type { AdminNavSection } from '../types';
 
 interface TopBarProps {
@@ -6,16 +6,13 @@ interface TopBarProps {
   adminEmail: string;
   onOpenMobileMenu: () => void;
   onOpenAddCongregant: () => void;
-  onGoToMassSms: () => void;
 }
 
 const SECTION_TITLES: Record<AdminNavSection, string> = {
   overview: 'Overview',
-  registrations: 'Registrations & Auto-SMS',
+  registrations: 'Registrations',
   congregants: 'Congregants',
-  'mass-sms': 'Mass SMS',
-  'admin-numbers': 'Admin Numbers',
-  campaigns: 'Campaign History',
+  'admin-numbers': 'Admin Access & Numbers',
 };
 
 export function TopBar({
@@ -23,10 +20,7 @@ export function TopBar({
   adminEmail,
   onOpenMobileMenu,
   onOpenAddCongregant,
-  onGoToMassSms,
 }: TopBarProps) {
-  const showSmsPrimary = activeSection === 'overview' || activeSection === 'campaigns';
-
   return (
     <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0">
       <div className="flex items-center gap-3 min-w-0">
@@ -55,26 +49,14 @@ export function TopBar({
         <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[220px]">
           {adminEmail}
         </span>
-        {activeSection !== 'mass-sms' &&
-          (showSmsPrimary ? (
-            <button
-              type="button"
-              onClick={onGoToMassSms}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <MessageSquare className="w-4 h-4 shrink-0" />
-              <span>Compose SMS</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenAddCongregant}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <UserPlus className="w-4 h-4 shrink-0" />
-              <span>Add Congregant</span>
-            </button>
-          ))}
+        <button
+          type="button"
+          onClick={onOpenAddCongregant}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <UserPlus className="w-4 h-4 shrink-0" />
+          <span>Add Congregant</span>
+        </button>
       </div>
     </header>
   );

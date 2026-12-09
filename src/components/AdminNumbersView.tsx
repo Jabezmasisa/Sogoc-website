@@ -234,7 +234,7 @@ export function AdminNumbersView({
             Register Admin Phone Number
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Add your church or personal ministry phone number to use as the sender line for mass SMS dispatches.
+            Add your church or personal ministry phone number to the church administrator contact directory.
           </p>
         </div>
 
@@ -342,7 +342,7 @@ export function AdminNumbersView({
               No admin numbers added yet
             </p>
             <p className="text-xs text-slate-500">
-              Use the form above to add an administrator phone number for mass SMS outreach.
+              Use the form above to add an administrator phone number to the church contact directory.
             </p>
           </div>
         ) : (
@@ -395,7 +395,7 @@ export function AdminNumbersView({
                         {item.isDefault ? (
                           <span className="inline-flex items-center gap-1.5 font-medium text-[#123c69]">
                             <Star className="w-3.5 h-3.5 fill-[#d49a2a] text-[#d49a2a]" />
-                            Default Sender
+                            Primary Contact
                           </span>
                         ) : (
                           <span className="text-slate-500">Secondary</span>
@@ -469,7 +469,7 @@ export function AdminNumbersView({
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Key in a Google email address manually to authorize another church leader to sign in with Google and manage congregants or mass SMS.
+            Key in a Google email address manually to authorize another church leader to sign in with Google and manage congregant records.
           </p>
         </div>
 
