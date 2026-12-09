@@ -514,8 +514,8 @@ export function RegistrationsView({
             <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2.5 text-xs text-amber-900">
               <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
-                SMS carrier credentials (<span className="font-mono-tabular">AT_API_KEY</span> /{' '}
-                <span className="font-mono-tabular">TWILIO_ACCOUNT_SID</span>) are not configured on the server yet, so automated welcome SMS attempts will log as failed until carrier keys are added.
+                SMS gateway credentials (<span className="font-mono-tabular">ANDROID_SMS_GATEWAY_API_KEY</span> /{' '}
+                <span className="font-mono-tabular">ANDROID_SMS_GATEWAY_DEVICE_ID</span> or Twilio/Africa&apos;s Talking keys) are not set on the server yet, so automated welcome SMS attempts will log as failed until configured.
               </span>
             </div>
           )}

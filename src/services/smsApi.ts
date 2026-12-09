@@ -1,5 +1,9 @@
 import type { User } from 'firebase/auth';
-import type { SmsDispatchResponse, SmsGatewayConfig } from '../types';
+import type {
+  SmsDispatchResponse,
+  SmsGatewayConfig,
+  SmsGatewayVerifyResponse,
+} from '../types';
 
 export async function fetchSmsGatewayConfig(): Promise<SmsGatewayConfig> {
   const response = await fetch('/api/sms/config', {
@@ -7,9 +11,23 @@ export async function fetchSmsGatewayConfig(): Promise<SmsGatewayConfig> {
     headers: { Accept: 'application/json' },
   });
   if (!response.ok) {
-    return { configured: false, provider: null, senderHint: null };
+    return { configured: false, provider: null, simMode: null, senderHint: null };
   }
   return (await response.json()) as SmsGatewayConfig;
+}
+
+export async function verifySmsGatewayConnection(
+  user: User
+): Promise<SmsGatewayVerifyResponse> {
+  const idToken = await user.getIdToken();
+  const response = await fetch('/api/sms/verify', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+  return (await response.json()) as SmsGatewayVerifyResponse;
 }
 
 export async function dispatchMassSms(params: {

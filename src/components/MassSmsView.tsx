@@ -5,7 +5,9 @@ import {
   CheckCircle2,
   Copy,
   Phone,
+  RefreshCw,
   Send,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -15,13 +17,14 @@ import {
   SMS_CAMPAIGN_CONSTRAINTS,
 } from '../blueprintConstraints';
 import { logSmsCampaign } from '../services/firestoreService';
-import { dispatchMassSms } from '../services/smsApi';
+import { dispatchMassSms, verifySmsGatewayConnection } from '../services/smsApi';
 import type {
   AdminNavSection,
   AdminNumberRecord,
   CongregantRecord,
   SmsDispatchResponse,
   SmsGatewayConfig,
+  SmsGatewayVerifyResponse,
   TargetFilter,
 } from '../types';
 
@@ -59,6 +62,8 @@ export function MassSmsView({
   const [dispatchOutcome, setDispatchOutcome] = useState<SmsDispatchResponse | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [copiedNumbers, setCopiedNumbers] = useState(false);
+  const [verifyingGateway, setVerifyingGateway] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<SmsGatewayVerifyResponse | null>(null);
 
   useEffect(() => {
     if (!selectedSenderId && defaultNum) {
@@ -117,6 +122,25 @@ export function MassSmsView({
     await navigator.clipboard.writeText(text);
     setCopiedNumbers(true);
     setTimeout(() => setCopiedNumbers(false), 2000);
+  };
+
+  const handleVerifyGateway = async () => {
+    setVerifyingGateway(true);
+    setVerifyResult(null);
+    try {
+      const result = await verifySmsGatewayConnection(user);
+      setVerifyResult(result);
+    } catch (err) {
+      setVerifyResult({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to verify SMS gateway connection.',
+      });
+    } finally {
+      setVerifyingGateway(false);
+    }
   };
 
   const handleSendMassSms = async (e: React.FormEvent) => {
@@ -181,20 +205,21 @@ export function MassSmsView({
 
   return (
     <div className="space-y-6">
-      {!smsConfig.configured && (
+      {!smsConfig.configured ? (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-semibold text-amber-900">
-                SMS Carrier Credentials Not Configured on Server
+                SMS Gateway Pending Server Credentials
               </p>
               <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                To deliver live SMS messages over mobile networks, configure Africa&apos;s Talking (
-                <span className="font-mono-tabular">AT_API_KEY</span>,{' '}
-                <span className="font-mono-tabular">AT_USERNAME</span>) or Twilio (
-                <span className="font-mono-tabular">TWILIO_ACCOUNT_SID</span>,{' '}
-                <span className="font-mono-tabular">TWILIO_AUTH_TOKEN</span>) environment variables on the server.
+                To send via your Android phone SIM bundle, set{' '}
+                <span className="font-mono-tabular">ANDROID_SMS_GATEWAY_API_KEY</span> and{' '}
+                <span className="font-mono-tabular">ANDROID_SMS_GATEWAY_DEVICE_ID</span> (or{' '}
+                <span className="font-mono-tabular">ANDROID_SMS_GATEWAY_URL</span>) in server
+                environment variables—or configure Twilio / Africa&apos;s Talking keys—then reload
+                this page.
               </p>
             </div>
           </div>
@@ -207,6 +232,66 @@ export function MassSmsView({
               <Copy className="w-3.5 h-3.5" />
               <span>{copiedNumbers ? 'Copied Numbers' : 'Copy Recipient Numbers'}</span>
             </button>
+          )}
+        </div>
+      ) : (
+        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-emerald-950">
+                  {smsConfig.provider === 'android_sim'
+                    ? 'Android Phone SIM Gateway Active'
+                    : smsConfig.provider === 'twilio'
+                    ? 'Twilio SMS Gateway Active'
+                    : "Africa's Talking SMS Gateway Active"}
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  {smsConfig.senderHint
+                    ? `Active carrier sender: ${smsConfig.senderHint}`
+                    : 'Server credentials detected. Verify connection before sending a live campaign.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleVerifyGateway}
+              disabled={verifyingGateway}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-emerald-950 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100/60 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${verifyingGateway ? 'animate-spin' : ''}`} />
+              <span>{verifyingGateway ? 'Verifying…' : 'Verify Connection'}</span>
+            </button>
+          </div>
+
+          {verifyResult && (
+            <div
+              className={`rounded-lg px-3.5 py-2.5 text-xs border ${
+                verifyResult.ok
+                  ? 'bg-white border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {verifyResult.ok ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="font-semibold">
+                    Verified {verifyResult.friendlyName || 'Twilio Account'}
+                  </span>
+                  {verifyResult.accountStatus && (
+                    <span>Status: {verifyResult.accountStatus}</span>
+                  )}
+                  {verifyResult.accountType && (
+                    <span>Type: {verifyResult.accountType}</span>
+                  )}
+                  {verifyResult.senderHint && (
+                    <span className="font-mono-tabular">Sender: {verifyResult.senderHint}</span>
+                  )}
+                </div>
+              ) : (
+                <span>{verifyResult.error || 'Gateway verification failed.'}</span>
+              )}
+            </div>
           )}
         </div>
       )}

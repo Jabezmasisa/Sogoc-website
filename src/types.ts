@@ -112,8 +112,21 @@ export interface SmsCampaignRecipientRecord {
 
 export interface SmsGatewayConfig {
   configured: boolean;
-  provider: 'africastalking' | 'twilio' | null;
+  provider: 'android_sim' | 'africastalking' | 'twilio' | null;
+  simMode?: 'textbee' | 'smsgate' | 'traccar' | 'webhook' | null;
   senderHint: string | null;
+}
+
+export interface SmsGatewayVerifyResponse {
+  ok: boolean;
+  configured?: boolean;
+  provider?: string | null;
+  simMode?: string | null;
+  accountStatus?: string;
+  accountType?: string;
+  friendlyName?: string;
+  senderHint?: string | null;
+  error?: string;
 }
 
 export interface SmsDispatchResultItem {

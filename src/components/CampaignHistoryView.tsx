@@ -125,7 +125,16 @@ export function CampaignHistoryView({
                         <span aria-hidden="true">·</span>
                         <span>Audience: {camp.targetFilter}</span>
                         <span aria-hidden="true">·</span>
-                        <span>Provider: {camp.provider}</span>
+                        <span>
+                          Provider:{' '}
+                          {camp.provider === 'android_sim'
+                            ? 'Android Phone SIM'
+                            : camp.provider === 'twilio'
+                            ? 'Twilio'
+                            : camp.provider === 'africastalking'
+                            ? "Africa's Talking"
+                            : camp.provider}
+                        </span>
                       </div>
                     </div>
                   </div>

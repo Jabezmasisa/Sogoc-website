@@ -106,6 +106,7 @@ export function App() {
   const [smsConfig, setSmsConfig] = useState<SmsGatewayConfig>({
     configured: false,
     provider: null,
+    simMode: null,
     senderHint: null,
   });
 

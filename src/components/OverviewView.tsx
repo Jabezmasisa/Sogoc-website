@@ -156,15 +156,19 @@ export function OverviewView({
           </div>
           <p className="text-lg font-semibold text-slate-900">
             {smsConfig.configured
-              ? smsConfig.provider === 'africastalking'
+              ? smsConfig.provider === 'android_sim'
+                ? 'Android SIM Gateway'
+                : smsConfig.provider === 'africastalking'
                 ? "Africa's Talking"
                 : 'Twilio SMS'
-              : 'Env Vars Required'}
+              : 'Gateway Setup Needed'}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500 truncate">
             {smsConfig.configured
-              ? 'Server carrier dispatch ready'
-              : 'Configure gateway in server env'}
+              ? smsConfig.senderHint
+                ? `Active · ${smsConfig.senderHint}`
+                : 'Server carrier dispatch ready'
+              : 'Set Android SIM or carrier env vars'}
           </p>
         </div>
       </div>
