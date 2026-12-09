@@ -17,6 +17,8 @@ interface CongregantsViewProps {
   congregants: CongregantRecord[];
   loading: boolean;
   welcomeTemplate: string;
+  greetingTemplate: string;
+  onSavePrompt: (preset: 'welcome' | 'greeting', templateText: string) => Promise<void>;
   onAdd: () => void;
   onEdit: (record: CongregantRecord) => void;
   onDelete: (id: string) => Promise<void>;
@@ -28,6 +30,8 @@ export function CongregantsView({
   congregants,
   loading,
   welcomeTemplate,
+  greetingTemplate,
+  onSavePrompt,
   onAdd,
   onEdit,
   onDelete,
@@ -386,6 +390,8 @@ export function CongregantsView({
         open={smsRecipients.length > 0}
         recipients={smsRecipients}
         welcomeTemplate={welcomeTemplate}
+        greetingTemplate={greetingTemplate}
+        onSavePrompt={onSavePrompt}
         onClose={() => setSmsRecipients([])}
       />
     </div>

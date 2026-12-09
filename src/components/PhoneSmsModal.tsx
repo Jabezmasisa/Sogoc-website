@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, MessageSquare, Smartphone, X } from 'lucide-react';
 import {
+  Check,
+  Copy,
+  ExternalLink,
+  Layers,
+  MessageSquare,
+  Save,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import {
+  AUTOMATION_CONSTRAINTS,
   calculateSmsSegments,
+  DEFAULT_GREETING_SMS_TEMPLATE,
   DEFAULT_WELCOME_SMS_TEMPLATE,
   formatPhoneDisplay,
   renderWelcomeSmsMessage,
@@ -11,6 +22,7 @@ import {
   chunkSmsRecipients,
   type PhoneSmsRecipient,
 } from '../utils/phoneSms';
+import { MessageRestructureBuilder } from './MessageRestructureBuilder';
 
 export type PhoneSmsPreset = 'welcome' | 'greeting';
 
@@ -18,7 +30,9 @@ interface PhoneSmsModalProps {
   open: boolean;
   recipients: PhoneSmsRecipient[];
   welcomeTemplate?: string;
+  greetingTemplate?: string;
   defaultPreset?: PhoneSmsPreset;
+  onSavePrompt?: (preset: PhoneSmsPreset, templateText: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -27,33 +41,57 @@ const BATCH_SIZE = 10;
 function buildPresetMessage(
   preset: PhoneSmsPreset,
   recipients: PhoneSmsRecipient[],
-  welcomeTemplate: string
+  welcomeTemplate: string,
+  greetingTemplate: string
 ): string {
+  const targetName =
+    recipients.length === 1 ? recipients[0].name : 'Beloved Member';
   if (preset === 'welcome') {
-    const targetName =
-      recipients.length === 1 ? recipients[0].name : 'Beloved Member';
     return renderWelcomeSmsMessage(welcomeTemplate, targetName);
   }
-  if (recipients.length === 1) {
-    const firstName = recipients[0].name.trim().split(/\s+/)[0] || 'Friend';
-    return `Hello ${firstName}, greetings from JCC Sondu! `;
+  return renderWelcomeSmsMessage(greetingTemplate, targetName);
+}
+
+function restoreNameTokenForTemplate(
+  messageText: string,
+  recipients: PhoneSmsRecipient[]
+): string {
+  const trimmed = messageText.trim();
+  if (!trimmed) return '';
+  if (/\{name\}/i.test(trimmed)) {
+    return trimmed.slice(0, AUTOMATION_CONSTRAINTS.templateMax);
   }
-  return 'Greetings from JCC Sondu! ';
+  if (recipients.length === 1 && recipients[0].name.trim()) {
+    const escaped = recipients[0].name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const replaced = trimmed.replace(new RegExp(escaped, 'gi'), '{name}');
+    return replaced.slice(0, AUTOMATION_CONSTRAINTS.templateMax);
+  }
+  return trimmed
+    .replace(/Beloved Member/gi, '{name}')
+    .slice(0, AUTOMATION_CONSTRAINTS.templateMax);
 }
 
 export function PhoneSmsModal({
   open,
   recipients,
   welcomeTemplate,
+  greetingTemplate,
   defaultPreset = 'welcome',
+  onSavePrompt,
   onClose,
 }: PhoneSmsModalProps) {
-  const activeTemplate = welcomeTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+  const activeWelcome = welcomeTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+  const activeGreeting = greetingTemplate?.trim() || DEFAULT_GREETING_SMS_TEMPLATE;
+
   const [preset, setPreset] = useState<PhoneSmsPreset>(defaultPreset);
   const [message, setMessage] = useState('');
+  const [showRestructure, setShowRestructure] = useState(false);
   const [showAllRecipients, setShowAllRecipients] = useState(false);
   const [copiedNumbers, setCopiedNumbers] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [savingPrompt, setSavingPrompt] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const uniqueRecipients = useMemo(() => {
     const seen = new Set<string>();
@@ -72,21 +110,31 @@ export function PhoneSmsModal({
   useEffect(() => {
     if (!open || uniqueRecipients.length === 0) return;
     setPreset(defaultPreset);
-    setMessage(buildPresetMessage(defaultPreset, uniqueRecipients, activeTemplate));
+    setMessage(
+      buildPresetMessage(defaultPreset, uniqueRecipients, activeWelcome, activeGreeting)
+    );
+    setShowRestructure(false);
     setShowAllRecipients(false);
     setCopiedNumbers(false);
     setCopiedMessage(false);
-  }, [open, uniqueRecipients, defaultPreset, activeTemplate]);
+    setSaveNotice(null);
+    setSaveError(null);
+  }, [open, uniqueRecipients, defaultPreset, activeWelcome, activeGreeting]);
 
   if (!open || uniqueRecipients.length === 0) return null;
 
   const isSingle = uniqueRecipients.length === 1;
+  const targetName = isSingle ? uniqueRecipients[0].name : 'Beloved Member';
   const smsStats = calculateSmsSegments(message);
   const allNumbersText = uniqueRecipients.map((r) => r.phoneNumber).join(', ');
 
   const handleSelectPreset = (nextPreset: PhoneSmsPreset) => {
     setPreset(nextPreset);
-    setMessage(buildPresetMessage(nextPreset, uniqueRecipients, activeTemplate));
+    setMessage(
+      buildPresetMessage(nextPreset, uniqueRecipients, activeWelcome, activeGreeting)
+    );
+    setSaveNotice(null);
+    setSaveError(null);
   };
 
   const handleCopyNumbers = async () => {
@@ -110,6 +158,30 @@ export function PhoneSmsModal({
     }
   };
 
+  const handleSaveCurrentAsPrompt = async () => {
+    if (!onSavePrompt) return;
+    const templateToSave = restoreNameTokenForTemplate(message, uniqueRecipients);
+    if (!templateToSave) {
+      setSaveError('Write a message before saving it as a prompt.');
+      return;
+    }
+    setSavingPrompt(true);
+    setSaveNotice(null);
+    setSaveError(null);
+    try {
+      await onSavePrompt(preset, templateToSave);
+      setSaveNotice(
+        preset === 'welcome'
+          ? 'Saved as the Invitation & Meetings prompt.'
+          : 'Saved as the Greetings prompt.'
+      );
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Unable to save prompt.');
+    } finally {
+      setSavingPrompt(false);
+    }
+  };
+
   const primaryHref = buildPhoneSmsHref(
     (batches[0] ?? uniqueRecipients).map((r) => r.phoneNumber),
     message
@@ -122,7 +194,7 @@ export function PhoneSmsModal({
       aria-modal="true"
       aria-labelledby="phone-sms-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full p-6 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#123c69]/10 text-[#123c69] flex items-center justify-center shrink-0">
@@ -212,11 +284,10 @@ export function PhoneSmsModal({
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-medium text-slate-600">Draft Preset</span>
             <div
               className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
               role="group"
-              aria-label="Message draft preset"
+              aria-label="Saved message prompt"
             >
               <button
                 type="button"
@@ -227,7 +298,7 @@ export function PhoneSmsModal({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Welcome &amp; Meetings
+                Invitation &amp; Meetings
               </button>
               <button
                 type="button"
@@ -238,10 +309,35 @@ export function PhoneSmsModal({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Quick Greeting
+                Greetings
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowRestructure((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                showRestructure
+                  ? 'text-white bg-[#123c69] border-[#123c69]'
+                  : 'text-[#123c69] bg-white border-[#123c69]/30 hover:bg-[#123c69]/5'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{showRestructure ? 'Hide Restructure' : 'Restructure Message'}</span>
+            </button>
           </div>
+
+          {showRestructure && (
+            <MessageRestructureBuilder
+              mode={preset}
+              recipientName={targetName}
+              onApply={(composed) => {
+                setMessage(composed);
+                setSaveNotice(null);
+                setSaveError(null);
+              }}
+            />
+          )}
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -249,7 +345,7 @@ export function PhoneSmsModal({
                 htmlFor="phone-sms-body"
                 className="block text-sm font-medium text-slate-700"
               >
-                Message Draft
+                Message Text
               </label>
               <span className="text-xs text-slate-500 tabular-nums">
                 {smsStats.length} chars · {smsStats.segments} SMS{' '}
@@ -260,14 +356,29 @@ export function PhoneSmsModal({
               id="phone-sms-body"
               rows={7}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write your message here before opening your phone's SMS app..."
+              onChange={(e) => {
+                setMessage(e.target.value);
+                setSaveNotice(null);
+                setSaveError(null);
+              }}
+              placeholder="Write or restructure your message here before opening your phone's SMS app..."
               className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69] leading-relaxed"
             />
             <p className="mt-1.5 text-xs text-slate-500">
               You can review or edit the message inside your phone’s SMS app before tapping Send.
             </p>
           </div>
+
+          {saveError && (
+            <div className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+              {saveError}
+            </div>
+          )}
+          {saveNotice && (
+            <div className="p-2.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
+              {saveNotice}
+            </div>
+          )}
 
           {batches.length > 1 ? (
             <div className="space-y-2">
@@ -327,6 +438,23 @@ export function PhoneSmsModal({
                 )}
                 <span>{copiedMessage ? 'Message Copied' : 'Copy Message'}</span>
               </button>
+              {onSavePrompt && (
+                <button
+                  type="button"
+                  disabled={savingPrompt || !message.trim()}
+                  onClick={() => void handleSaveCurrentAsPrompt()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/30 rounded-lg hover:bg-[#123c69]/5 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>
+                    {savingPrompt
+                      ? 'Saving...'
+                      : preset === 'welcome'
+                      ? 'Save Invitation'
+                      : 'Save Greetings'}
+                  </span>
+                </button>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2">

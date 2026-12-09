@@ -26,6 +26,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import { auth, googleProvider } from './firebase';
 import {
+  DEFAULT_GREETING_SMS_TEMPLATE,
   DEFAULT_WELCOME_SMS_TEMPLATE,
   isValidAdminEmailAddress,
   normalizeEmail,
@@ -34,12 +35,13 @@ import {
   createCongregant,
   deleteCongregant,
   ensureAdminPassSession,
-  saveWelcomeAutomation,
+  saveMessageTemplate,
   subscribeAdminEmails,
   subscribeAdminNumbers,
   subscribeAdmins,
   subscribeCongregantRegistrations,
   subscribeCongregants,
+  subscribeMessageTemplate,
   subscribeWelcomeAutomation,
   updateCongregant,
   verifyUserIsAdmin,
@@ -90,6 +92,7 @@ export function App() {
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
   const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
   const [welcomeAutomation, setWelcomeAutomation] = useState<WelcomeAutomationConfig | null>(null);
+  const [greetingAutomation, setGreetingAutomation] = useState<WelcomeAutomationConfig | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const [fatalDataError, setFatalDataError] = useState<Error | null>(null);
 
@@ -194,6 +197,12 @@ export function App() {
       (err) => setFatalDataError(err)
     );
 
+    const unsubGreeting = subscribeMessageTemplate(
+      'quickGreetingSms',
+      (config) => setGreetingAutomation(config),
+      (err) => setFatalDataError(err)
+    );
+
     return () => {
       unsubCongregants();
       unsubRegistrations();
@@ -201,6 +210,7 @@ export function App() {
       unsubAdmins();
       unsubAdminEmails();
       unsubWelcome();
+      unsubGreeting();
     };
   }, [authReady, user, isAdmin]);
 
@@ -417,9 +427,15 @@ export function App() {
     }
   };
 
-  const handleSaveWelcomeTemplate = async (messageTemplate: string) => {
+  const handleSaveMessagePrompt = async (
+    preset: 'welcome' | 'greeting',
+    messageTemplate: string
+  ) => {
     if (!user) return;
-    await saveWelcomeAutomation(
+    const settingId = preset === 'welcome' ? 'newCongregantSms' : 'quickGreetingSms';
+    const existing = preset === 'welcome' ? welcomeAutomation : greetingAutomation;
+    await saveMessageTemplate(
+      settingId,
       {
         enabled: false,
         autoSendOnManualAdd: false,
@@ -428,7 +444,7 @@ export function App() {
         messageTemplate,
       },
       user,
-      welcomeAutomation
+      existing
     );
   };
 
@@ -777,8 +793,13 @@ export function App() {
               user={user}
               registrations={registrations}
               loading={dataLoading}
-              welcomeAutomation={welcomeAutomation}
-              onSaveWelcomeTemplate={handleSaveWelcomeTemplate}
+              welcomeTemplate={
+                welcomeAutomation?.messageTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE
+              }
+              greetingTemplate={
+                greetingAutomation?.messageTemplate?.trim() || DEFAULT_GREETING_SMS_TEMPLATE
+              }
+              onSavePrompt={handleSaveMessagePrompt}
             />
           )}
 
@@ -789,6 +810,10 @@ export function App() {
               welcomeTemplate={
                 welcomeAutomation?.messageTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE
               }
+              greetingTemplate={
+                greetingAutomation?.messageTemplate?.trim() || DEFAULT_GREETING_SMS_TEMPLATE
+              }
+              onSavePrompt={handleSaveMessagePrompt}
               onAdd={() => {
                 setEditingCongregant(null);
                 setCongregantModalOpen(true);

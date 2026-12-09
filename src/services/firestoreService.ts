@@ -785,15 +785,16 @@ export async function deleteCongregantRegistration(registrationId: string): Prom
   }
 }
 
-const WELCOME_AUTOMATION_DOC_ID = 'newCongregantSms';
+export type MessageTemplateSettingId = 'newCongregantSms' | 'quickGreetingSms';
 
-export function subscribeWelcomeAutomation(
+export function subscribeMessageTemplate(
+  settingId: MessageTemplateSettingId,
   onData: (config: WelcomeAutomationConfig | null) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
-  const path = `automationSettings/${WELCOME_AUTOMATION_DOC_ID}`;
+  const path = `automationSettings/${settingId}`;
   return onSnapshot(
-    doc(db, 'automationSettings', WELCOME_AUTOMATION_DOC_ID),
+    doc(db, 'automationSettings', settingId),
     (snap) => {
       if (!snap.exists()) {
         onData(null);
@@ -822,7 +823,15 @@ export function subscribeWelcomeAutomation(
   );
 }
 
-export async function saveWelcomeAutomation(
+export function subscribeWelcomeAutomation(
+  onData: (config: WelcomeAutomationConfig | null) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  return subscribeMessageTemplate('newCongregantSms', onData, onError);
+}
+
+export async function saveMessageTemplate(
+  settingId: MessageTemplateSettingId,
   input: {
     enabled: boolean;
     autoSendOnManualAdd: boolean;
@@ -838,7 +847,7 @@ export async function saveWelcomeAutomation(
     AUTOMATION_CONSTRAINTS.templateMax
   );
   if (messageTemplate.length < AUTOMATION_CONSTRAINTS.templateMin) {
-    throw new Error('Automated welcome message text is required.');
+    throw new Error('Message template text is required.');
   }
 
   const rawSender = input.senderNumber.trim();
@@ -856,8 +865,8 @@ export async function saveWelcomeAutomation(
     ADMIN_USER_CONSTRAINTS.emailMax
   );
 
-  const path = `automationSettings/${WELCOME_AUTOMATION_DOC_ID}`;
-  const ref = doc(db, 'automationSettings', WELCOME_AUTOMATION_DOC_ID);
+  const path = `automationSettings/${settingId}`;
+  const ref = doc(db, 'automationSettings', settingId);
   try {
     if (existingConfig) {
       await updateDoc(ref, {
@@ -886,4 +895,18 @@ export async function saveWelcomeAutomation(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export async function saveWelcomeAutomation(
+  input: {
+    enabled: boolean;
+    autoSendOnManualAdd: boolean;
+    senderNumber: string;
+    senderLabel: string;
+    messageTemplate: string;
+  },
+  adminUser: User,
+  existingConfig: WelcomeAutomationConfig | null
+): Promise<void> {
+  return saveMessageTemplate('newCongregantSms', input, adminUser, existingConfig);
 }

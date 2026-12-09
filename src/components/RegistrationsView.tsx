@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Copy,
+  Layers,
   MessageSquare,
   Pencil,
   RotateCcw,
@@ -18,6 +19,7 @@ import {
   AUTOMATION_CONSTRAINTS,
   calculateSmsSegments,
   CONGREGANT_CONSTRAINTS,
+  DEFAULT_GREETING_SMS_TEMPLATE,
   DEFAULT_WELCOME_SMS_TEMPLATE,
   formatPhoneDisplay,
   isValidPhoneNumber,
@@ -33,18 +35,19 @@ import {
 import type {
   CongregantRegistrationRecord,
   Gender,
-  WelcomeAutomationConfig,
 } from '../types';
 import type { PhoneSmsRecipient } from '../utils/phoneSms';
 import { ConfirmModal } from './ConfirmModal';
-import { PhoneSmsModal } from './PhoneSmsModal';
+import { MessageRestructureBuilder } from './MessageRestructureBuilder';
+import { PhoneSmsModal, type PhoneSmsPreset } from './PhoneSmsModal';
 
 interface RegistrationsViewProps {
   user: User;
   registrations: CongregantRegistrationRecord[];
   loading: boolean;
-  welcomeAutomation: WelcomeAutomationConfig | null;
-  onSaveWelcomeTemplate: (template: string) => Promise<void>;
+  welcomeTemplate: string;
+  greetingTemplate: string;
+  onSavePrompt: (preset: PhoneSmsPreset, templateText: string) => Promise<void>;
 }
 
 type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -53,11 +56,12 @@ export function RegistrationsView({
   user,
   registrations,
   loading,
-  welcomeAutomation,
-  onSaveWelcomeTemplate,
+  welcomeTemplate,
+  greetingTemplate,
+  onSavePrompt,
 }: RegistrationsViewProps) {
-  const savedTemplate =
-    welcomeAutomation?.messageTemplate?.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+  const savedWelcome = welcomeTemplate.trim() || DEFAULT_WELCOME_SMS_TEMPLATE;
+  const savedGreeting = greetingTemplate.trim() || DEFAULT_GREETING_SMS_TEMPLATE;
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
@@ -70,8 +74,10 @@ export function RegistrationsView({
     recipient?: PhoneSmsRecipient;
   } | null>(null);
 
+  const [activePromptTab, setActivePromptTab] = useState<PhoneSmsPreset>('welcome');
   const [draftOpen, setDraftOpen] = useState(false);
-  const [draftText, setDraftText] = useState(savedTemplate);
+  const [showRestructure, setShowRestructure] = useState(false);
+  const [draftText, setDraftText] = useState(savedWelcome);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -89,9 +95,12 @@ export function RegistrationsView({
   const [deleteTarget, setDeleteTarget] = useState<CongregantRegistrationRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const currentSavedPrompt =
+    activePromptTab === 'welcome' ? savedWelcome : savedGreeting;
+
   useEffect(() => {
-    setDraftText(savedTemplate);
-  }, [savedTemplate]);
+    setDraftText(currentSavedPrompt);
+  }, [currentSavedPrompt]);
 
   const counts = useMemo(
     () => ({
@@ -287,22 +296,26 @@ export function RegistrationsView({
     setDraftNotice(null);
     const trimmed = draftText.trim();
     if (!trimmed) {
-      setDraftError('Enter a welcome message draft before saving.');
+      setDraftError('Enter a message prompt before saving.');
       return;
     }
     setSavingDraft(true);
     try {
-      await onSaveWelcomeTemplate(trimmed);
-      setDraftNotice('Welcome & meeting schedule draft saved for manual Phone SMS sending.');
+      await onSavePrompt(activePromptTab, trimmed);
+      setDraftNotice(
+        activePromptTab === 'welcome'
+          ? 'Saved Invitation & Meetings prompt for manual Phone SMS sending.'
+          : 'Saved Greetings prompt for manual Phone SMS sending.'
+      );
     } catch (err) {
-      setDraftError(err instanceof Error ? err.message : 'Unable to save draft.');
+      setDraftError(err instanceof Error ? err.message : 'Unable to save prompt.');
     } finally {
       setSavingDraft(false);
     }
   };
 
   const handleCopyDraft = async () => {
-    const preview = renderWelcomeSmsMessage(draftText || savedTemplate, 'Friend');
+    const preview = renderWelcomeSmsMessage(draftText || currentSavedPrompt, 'Friend');
     try {
       await navigator.clipboard.writeText(preview);
       setCopiedDraft(true);
@@ -359,18 +372,55 @@ export function RegistrationsView({
         </div>
       )}
 
-      {/* New Member Welcome & Meeting Schedule Draft */}
+      {/* Saved Message Prompts (Invitation & Greetings) */}
       <section className="bg-white border border-slate-200 rounded-xl p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
-              New Member Welcome &amp; Meeting Schedule Draft
+              Saved Message Prompts (Invitation &amp; Greetings)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pre-filled automatically whenever you tap Phone SMS to encourage a new member and share JCC Sondu meeting times.
+              Restructure, edit, and save your Invitation &amp; Meetings or Greetings prompt for manual Phone SMS outreach.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg"
+              role="group"
+              aria-label="Select prompt template"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePromptTab('welcome');
+                  setDraftError(null);
+                  setDraftNotice(null);
+                }}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  activePromptTab === 'welcome'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Invitation &amp; Meetings
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePromptTab('greeting');
+                  setDraftError(null);
+                  setDraftNotice(null);
+                }}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  activePromptTab === 'greeting'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Greetings
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => void handleCopyDraft()}
@@ -381,7 +431,28 @@ export function RegistrationsView({
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              <span>{copiedDraft ? 'Copied' : 'Copy Draft'}</span>
+              <span>{copiedDraft ? 'Copied' : 'Copy'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!draftOpen) {
+                  setDraftOpen(true);
+                  setShowRestructure(true);
+                } else {
+                  setShowRestructure((v) => !v);
+                }
+                setDraftError(null);
+                setDraftNotice(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                draftOpen && showRestructure
+                  ? 'text-white bg-[#123c69] border-[#123c69]'
+                  : 'text-[#123c69] bg-white border-[#123c69]/30 hover:bg-[#123c69]/5'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Restructure</span>
             </button>
             <button
               type="button"
@@ -390,37 +461,65 @@ export function RegistrationsView({
                 setDraftError(null);
                 setDraftNotice(null);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#123c69] bg-white border border-[#123c69]/30 rounded-lg hover:bg-[#123c69]/5 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Pencil className="w-3.5 h-3.5" />
-              <span>{draftOpen ? 'Hide Editor' : 'Edit Draft'}</span>
+              <span>{draftOpen ? 'Hide Editor' : 'Edit & Save'}</span>
             </button>
           </div>
         </div>
 
         {!draftOpen ? (
           <p className="mt-3 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 whitespace-pre-line leading-relaxed">
-            {savedTemplate}
+            {currentSavedPrompt}
           </p>
         ) : (
-          <form onSubmit={handleSaveDraft} className="mt-4 pt-4 border-t border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <label htmlFor="welcome-draft-textarea" className="text-xs font-medium text-slate-700">
-                Message Template (use <span className="font-mono text-slate-900">{'{name}'}</span> for member’s name)
-              </label>
-              <span className="text-xs text-slate-500 tabular-nums">
-                {draftStats.length} / {AUTOMATION_CONSTRAINTS.templateMax} chars · {draftStats.segments} SMS{' '}
-                {draftStats.segments === 1 ? 'part' : 'parts'}
-              </span>
+          <form onSubmit={handleSaveDraft} className="mt-4 pt-4 border-t border-slate-200 space-y-4">
+            {showRestructure && (
+              <MessageRestructureBuilder
+                mode={activePromptTab}
+                onApply={(composed) => {
+                  setDraftText(composed);
+                  setDraftError(null);
+                  setDraftNotice(null);
+                }}
+              />
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label htmlFor="welcome-draft-textarea" className="text-xs font-medium text-slate-700">
+                    {activePromptTab === 'welcome'
+                      ? 'Invitation & Meetings Prompt'
+                      : 'Greetings Prompt'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setDraftText((prev) => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}{name}`.slice(0, AUTOMATION_CONSTRAINTS.templateMax))}
+                    className="px-2 py-0.5 text-xs font-mono text-[#123c69] bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                  >
+                    + {'{name}'}
+                  </button>
+                </div>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {draftStats.length} / {AUTOMATION_CONSTRAINTS.templateMax} chars · {draftStats.segments} SMS{' '}
+                  {draftStats.segments === 1 ? 'part' : 'parts'}
+                </span>
+              </div>
+              <textarea
+                id="welcome-draft-textarea"
+                rows={7}
+                value={draftText}
+                onChange={(e) => {
+                  setDraftText(e.target.value);
+                  setDraftNotice(null);
+                }}
+                maxLength={AUTOMATION_CONSTRAINTS.templateMax}
+                className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69] leading-relaxed"
+              />
             </div>
-            <textarea
-              id="welcome-draft-textarea"
-              rows={7}
-              value={draftText}
-              onChange={(e) => setDraftText(e.target.value)}
-              maxLength={AUTOMATION_CONSTRAINTS.templateMax}
-              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#123c69]/20 focus:border-[#123c69] leading-relaxed"
-            />
+
             {draftError && (
               <div className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
                 {draftError}
@@ -435,14 +534,22 @@ export function RegistrationsView({
               <button
                 type="button"
                 onClick={() => {
-                  setDraftText(DEFAULT_WELCOME_SMS_TEMPLATE);
+                  setDraftText(
+                    activePromptTab === 'welcome'
+                      ? DEFAULT_WELCOME_SMS_TEMPLATE
+                      : DEFAULT_GREETING_SMS_TEMPLATE
+                  );
                   setDraftError(null);
                   setDraftNotice(null);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset to Website Schedule</span>
+                <span>
+                  {activePromptTab === 'welcome'
+                    ? 'Reset to Website Schedule'
+                    : 'Reset Default Greetings'}
+                </span>
               </button>
               <button
                 type="submit"
@@ -450,7 +557,13 @@ export function RegistrationsView({
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#123c69] rounded-lg hover:bg-[#092b4c] disabled:opacity-60 cursor-pointer whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>{savingDraft ? 'Saving...' : 'Save Draft'}</span>
+                <span>
+                  {savingDraft
+                    ? 'Saving...'
+                    : activePromptTab === 'welcome'
+                    ? 'Save Invitation'
+                    : 'Save Greetings'}
+                </span>
               </button>
             </div>
           </form>
@@ -861,8 +974,10 @@ export function RegistrationsView({
       <PhoneSmsModal
         open={smsRecipients.length > 0}
         recipients={smsRecipients}
-        welcomeTemplate={savedTemplate}
+        welcomeTemplate={savedWelcome}
+        greetingTemplate={savedGreeting}
         defaultPreset="welcome"
+        onSavePrompt={onSavePrompt}
         onClose={() => setSmsRecipients([])}
       />
     </div>

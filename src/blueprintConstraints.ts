@@ -95,6 +95,37 @@ export const DEFAULT_WELCOME_SMS_TEMPLATE =
   '- Daily: Dawn & Evening Prayers in the sanctuary.\n' +
   'We look forward to worshipping with you!';
 
+export const DEFAULT_GREETING_SMS_TEMPLATE =
+  'Hello {name}, warm greetings from JCC Sondu (Sondu Gospel Centre)! May the peace and strength of the Lord be with you this week. Feel free to reach out for prayer or join us in fellowship.';
+
+export const WEBSITE_MEETING_ITEMS = [
+  {
+    id: 'sunday',
+    label: 'Sunday Services',
+    line: '- Sunday: Intercessory 8:30-9:30 AM, 1st Service 9:30-10:30 AM, Praise & Worship 10:30-11:30 AM, 2nd Service 11:30 AM-12:30 PM',
+  },
+  {
+    id: 'tuesday',
+    label: 'Tue HBC Fellowship',
+    line: '- Tue: HBC Home Fellowship 5:00-6:00 PM',
+  },
+  {
+    id: 'thursday',
+    label: 'Thu Bible Study',
+    line: '- Thu: Bible Study 5:00-6:00 PM',
+  },
+  {
+    id: 'friday',
+    label: 'Fri Kesha',
+    line: '- Fri: Kesha 9:00 PM till late',
+  },
+  {
+    id: 'daily',
+    label: 'Daily Prayers',
+    line: '- Daily: Dawn & Evening Prayers in the sanctuary.',
+  },
+] as const;
+
 export function renderWelcomeSmsMessage(template: string, congregantName: string): string {
   const cleanName = congregantName.trim() || 'Beloved Member';
   const rendered = template.replace(/\{name\}/gi, cleanName).trim();
