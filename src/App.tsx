@@ -106,6 +106,7 @@ export function App() {
     pastorsImage: null,
     ctaBannerImage: null,
   });
+  const [siteMediaError, setSiteMediaError] = useState<string | null>(null);
   const [dataLoading, setDataLoading] = useState(true);
   const [fatalDataError, setFatalDataError] = useState<Error | null>(null);
 
@@ -217,13 +218,19 @@ export function App() {
     );
 
     const unsubSiteSlides = subscribeSiteSlides(
-      (items) => setSiteSlides(items),
-      (err) => setFatalDataError(err)
+      (items) => {
+        setSiteSlides(items);
+        setSiteMediaError(null);
+      },
+      (err) => setSiteMediaError(err.message)
     );
 
     const unsubSitePhotos = subscribeSitePhotos(
-      (items) => setSitePhotos(items),
-      (err) => setFatalDataError(err)
+      (items) => {
+        setSitePhotos(items);
+        setSiteMediaError(null);
+      },
+      (err) => setSiteMediaError(err.message)
     );
 
     return () => {
@@ -857,6 +864,7 @@ export function App() {
               siteSlides={siteSlides}
               sitePhotos={sitePhotos}
               loading={dataLoading}
+              loadError={siteMediaError}
             />
           )}
 

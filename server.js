@@ -238,18 +238,38 @@ app.get('/api/site-photos', async (_req, res) => {
     const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
       firebaseConfig.projectId
     )}/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents`;
-    const apiKeyParam = `key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const runQueryUrl = `${baseDocsUrl}:runQuery?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
 
     const [slidesRes, photosRes] = await Promise.all([
-      fetch(`${baseDocsUrl}/siteSlides?pageSize=25&${apiKeyParam}`),
-      fetch(`${baseDocsUrl}/sitePhotos?pageSize=10&${apiKeyParam}`),
+      fetch(runQueryUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'siteSlides' }],
+            limit: 25,
+          },
+        }),
+      }),
+      fetch(runQueryUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'sitePhotos' }],
+            limit: 10,
+          },
+        }),
+      }),
     ]);
 
     const slides = [];
     if (slidesRes.ok) {
-      const slidesBody = await slidesRes.json().catch(() => ({}));
-      const docs = Array.isArray(slidesBody?.documents) ? slidesBody.documents : [];
-      for (const item of docs) {
+      const rows = await slidesRes.json().catch(() => []);
+      const entries = Array.isArray(rows) ? rows : [];
+      for (const row of entries) {
+        const item = row?.document;
+        if (!item) continue;
         const fields = item?.fields || {};
         const imageUrl = readFirestoreString(fields, 'imageUrl').trim();
         if (!isSafeSiteImageUrl(imageUrl)) continue;
@@ -262,13 +282,18 @@ app.get('/api/site-photos', async (_req, res) => {
         });
       }
       slides.sort((a, b) => a.order - b.order);
+    } else {
+      const errText = await slidesRes.text().catch(() => '');
+      console.error('Firestore siteSlides query error:', slidesRes.status, errText);
     }
 
     const photos = {};
     if (photosRes.ok) {
-      const photosBody = await photosRes.json().catch(() => ({}));
-      const docs = Array.isArray(photosBody?.documents) ? photosBody.documents : [];
-      for (const item of docs) {
+      const rows = await photosRes.json().catch(() => []);
+      const entries = Array.isArray(rows) ? rows : [];
+      for (const row of entries) {
+        const item = row?.document;
+        if (!item) continue;
         const fields = item?.fields || {};
         const slot = readFirestoreString(fields, 'slot') || String(item?.name || '').split('/').pop();
         if (!['logo', 'aboutImage', 'pastorsImage', 'ctaBannerImage'].includes(slot)) continue;
@@ -281,6 +306,9 @@ app.get('/api/site-photos', async (_req, res) => {
           caption: readFirestoreString(fields, 'caption').slice(0, 120),
         };
       }
+    } else {
+      const errText = await photosRes.text().catch(() => '');
+      console.error('Firestore sitePhotos query error:', photosRes.status, errText);
     }
 
     return res.json({ ok: true, slides, photos });
@@ -296,6 +324,7 @@ app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
 
 // Admin Portal route
 app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
   const builtAdmin = path.join(__dirname, 'dist', 'admin.html');
   if (fs.existsSync(builtAdmin)) {
     return res.sendFile(builtAdmin);
@@ -307,6 +336,7 @@ app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => {
 
 // Public website static files (do not expose dotfiles, config, or src)
 app.get('/', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
@@ -315,11 +345,13 @@ app.use((req, res) => {
     return res.status(404).json({ ok: false, error: 'Endpoint not found.' });
   }
   if (req.path.startsWith('/admin')) {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
     const builtAdmin = path.join(__dirname, 'dist', 'admin.html');
     if (fs.existsSync(builtAdmin)) {
       return res.sendFile(builtAdmin);
     }
   }
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
   return res.sendFile(path.join(__dirname, 'index.html'));
 });
 

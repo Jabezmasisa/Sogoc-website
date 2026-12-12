@@ -710,52 +710,61 @@ async function copyGivingDetails(value, button){
     return typeof url === "string" && url.length > 0 && url.length <= 350000 && !url.includes("..") && SAFE_IMG_REGEX.test(url);
   }
 
-  fetch("/api/site-photos", { cache: "no-store" })
-    .then(function(res){
-      if (!res.ok) return null;
-      return res.json();
-    })
-    .then(function(data){
-      if (!data || !data.ok) return;
-      if (Array.isArray(data.slides) && data.slides.length > 0 && typeof window.__applySiteSlides === "function") {
-        const validSlides = data.slides.filter(function(s){ return s && isSafeImg(s.imageUrl); });
-        if (validSlides.length > 0) {
-          window.__applySiteSlides(validSlides);
+  function loadSitePhotos(){
+    fetch("/api/site-photos", { cache: "no-store" })
+      .then(function(res){
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then(function(data){
+        if (!data || !data.ok) return;
+        if (Array.isArray(data.slides) && data.slides.length > 0 && typeof window.__applySiteSlides === "function") {
+          const validSlides = data.slides.filter(function(s){ return s && isSafeImg(s.imageUrl); });
+          if (validSlides.length > 0) {
+            window.__applySiteSlides(validSlides);
+          }
         }
-      }
-      const photos = data.photos || {};
-      if (photos.logo && isSafeImg(photos.logo.imageUrl)) {
-        const logoEl = document.getElementById("siteLogoImg");
-        if (logoEl) {
-          logoEl.src = photos.logo.imageUrl;
-          if (photos.logo.alt) logoEl.alt = photos.logo.alt;
+        const photos = data.photos || {};
+        if (photos.logo && isSafeImg(photos.logo.imageUrl)) {
+          const logoEl = document.getElementById("siteLogoImg");
+          if (logoEl) {
+            logoEl.src = photos.logo.imageUrl;
+            if (photos.logo.alt) logoEl.alt = photos.logo.alt;
+          }
         }
-      }
-      if (photos.aboutImage && isSafeImg(photos.aboutImage.imageUrl)) {
-        const aboutEl = document.getElementById("siteAboutImg");
-        if (aboutEl) {
-          aboutEl.src = photos.aboutImage.imageUrl;
-          if (photos.aboutImage.alt) aboutEl.alt = photos.aboutImage.alt;
+        if (photos.aboutImage && isSafeImg(photos.aboutImage.imageUrl)) {
+          const aboutEl = document.getElementById("siteAboutImg");
+          if (aboutEl) {
+            aboutEl.src = photos.aboutImage.imageUrl;
+            if (photos.aboutImage.alt) aboutEl.alt = photos.aboutImage.alt;
+          }
         }
-      }
-      if (photos.pastorsImage && isSafeImg(photos.pastorsImage.imageUrl)) {
-        const pastorsEl = document.getElementById("sitePastorsImg");
-        if (pastorsEl) {
-          pastorsEl.src = photos.pastorsImage.imageUrl;
-          if (photos.pastorsImage.alt) pastorsEl.alt = photos.pastorsImage.alt;
+        if (photos.pastorsImage && isSafeImg(photos.pastorsImage.imageUrl)) {
+          const pastorsEl = document.getElementById("sitePastorsImg");
+          if (pastorsEl) {
+            pastorsEl.src = photos.pastorsImage.imageUrl;
+            if (photos.pastorsImage.alt) pastorsEl.alt = photos.pastorsImage.alt;
+          }
         }
-      }
-      if (photos.ctaBannerImage && isSafeImg(photos.ctaBannerImage.imageUrl)) {
-        const ctaEl = document.getElementById("ctaSection");
-        const bgUrl = photos.ctaBannerImage.imageUrl;
-        if (ctaEl && !/["'()\\]/.test(bgUrl)) {
-          ctaEl.style.backgroundImage = 'linear-gradient(rgba(212,154,42,.92),rgba(212,154,42,.92)),url("' + bgUrl + '")';
-          ctaEl.style.backgroundPosition = "center";
-          ctaEl.style.backgroundSize = "cover";
+        if (photos.ctaBannerImage && isSafeImg(photos.ctaBannerImage.imageUrl)) {
+          const ctaEl = document.getElementById("ctaSection");
+          const bgUrl = photos.ctaBannerImage.imageUrl;
+          if (ctaEl && !/["'()\\]/.test(bgUrl)) {
+            ctaEl.style.backgroundImage = 'linear-gradient(rgba(212,154,42,.92),rgba(212,154,42,.92)),url("' + bgUrl + '")';
+            ctaEl.style.backgroundPosition = "center";
+            ctaEl.style.backgroundSize = "cover";
+          }
         }
-      }
-    })
-    .catch(function(){});
+      })
+      .catch(function(){});
+  }
+
+  loadSitePhotos();
+  window.addEventListener("pageshow", function(event){
+    if (event && event.persisted) {
+      loadSitePhotos();
+    }
+  });
 })();
 
 (function initCongregantRegistration(){

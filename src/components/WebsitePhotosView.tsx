@@ -35,6 +35,7 @@ interface WebsitePhotosViewProps {
   siteSlides: SiteSlideRecord[];
   sitePhotos: Record<SitePhotoSlot, SitePhotoRecord | null>;
   loading: boolean;
+  loadError?: string | null;
 }
 
 interface SlideDraft {
@@ -109,6 +110,7 @@ export function WebsitePhotosView({
   siteSlides,
   sitePhotos,
   loading,
+  loadError,
 }: WebsitePhotosViewProps) {
   const [slidesDraft, setSlidesDraft] = useState<SlideDraft[]>(() =>
     DEFAULT_HERO_SLIDES.map((s) => ({ ...s }))
@@ -428,6 +430,12 @@ export function WebsitePhotosView({
           <ExternalLink className="w-4 h-4" />
         </a>
       </div>
+
+      {loadError && (
+        <div className="p-4 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl">
+          Unable to sync saved website media from the database right now. Showing default website photos below.
+        </div>
+      )}
 
       {/* Section 1: Hero Slideshow */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
