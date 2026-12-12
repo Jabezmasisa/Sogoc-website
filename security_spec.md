@@ -8,8 +8,9 @@
    - `createdBy` / `ownerUid` must equal `request.auth.uid` on creation and MUST remain immutable on update.
    - `updatedAt` must equal `request.time` on both creation and update.
 4. **Strict Schema & Boundary Enforcement**: Every document must match the exact key allowlist (`hasAll` + `hasOnly`), type checks, enum values (`gender` in `['Male', 'Female', 'Other']`), E.164 phone regex (`^\\+[1-9][0-9]{6,14}$`), and string `.size()` bounds declared in `firebase-blueprint.json`.
-5. **Path Variable Hardening**: Every document ID (`adminId`, `numberId`, `congregantId`, `registrationId`, `settingId`, `campaignId`, `recipientId`, `uid`) must pass `isValidId(id)` (`^[a-zA-Z0-9_\\-]+$` and `<= 128` chars) and every email document ID (`emailId` in `/adminEmails/{emailId}`) must pass `isValidEmailId(emailId)` on single-document operations.
+5. **Path Variable Hardening**: Every document ID (`adminId`, `numberId`, `congregantId`, `registrationId`, `settingId`, `slideId`, `slotId`, `campaignId`, `recipientId`, `uid`) must pass `isValidId(id)` (`^[a-zA-Z0-9_\\-]+$` and `<= 128` chars) and every email document ID (`emailId` in `/adminEmails/{emailId}`) must pass `isValidEmailId(emailId)` on single-document operations.
 6. **Master Gate & Campaign Immutability**: Subcollection `/smsCampaigns/{campaignId}/recipients/{recipientId}` requires the parent `/smsCampaigns/{campaignId}` document to exist (`exists(...)`), and campaign logs + recipient receipts are immutable audit records (no client-side `update` allowed after creation).
+7. **Public Website Media Integrity (`/siteSlides`, `/sitePhotos`)**: Public visitors may read `/siteSlides` and `/sitePhotos` (zero PII stored), while only verified admins may create, update, or delete slides and photo slots. Every `imageUrl` MUST match strict safe prefixes (`https://`, `/assets/`, or `data:image/(jpeg|png|webp);base64,...`) and stay `<= 350000` bytes, blocking `javascript:` or SVG script injection.
 
 ## 2. The "Dirty Dozen" Payloads (Expected: `PERMISSION_DENIED`)
 1. **Unauthenticated Congregant & Registration Read**: Anonymous client attempts `getDoc(doc(db, 'congregants', 'c1'))`, `getDocs(collection(db, 'congregants'))`, or `getDocs(collection(db, 'congregantRegistrations'))`.
@@ -23,4 +24,5 @@
 9. **Oversized Name / Message Poisoning**: Client creates congregant with `name` of 500 characters (`> 120`) or SMS campaign with `message` of 2,000 characters (`> 640`).
 10. **Path Variable ID Poisoning**: Client attempts to create `/congregants/bad$id..with.chars` or an ID > 128 characters.
 11. **Forged Timestamp Attack**: Client creates congregant or registration with backdated `createdAt: Timestamp.fromMillis(1000)` instead of `serverTimestamp()`.
-12. **Immortal Field Tampering & Orphaned Recipient Write**: Admin updates `/congregants/c1` and tries to alter `createdAt` or `createdBy`, or creates `/smsCampaigns/missing_parent/recipients/r1` without an existing parent campaign.
+12. **Immortal Field Tampering, Orphaned Recipient Write, & Unsafe Site Photo URL**: Admin updates `/congregants/c1` and tries to alter `createdAt` or `createdBy`, creates `/smsCampaigns/missing_parent/recipients/r1`, non-admin tries to write `/siteSlides/s1`, or admin attempts to save `javascript:alert(1)` or `data:image/svg+xml;base64,...` in `/sitePhotos/logo`.
+

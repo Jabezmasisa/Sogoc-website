@@ -25,11 +25,13 @@ import {
   isBootstrappedAdminEmail,
   isValidAdminEmailAddress,
   isValidPhoneNumber,
+  isValidSiteImageUrl,
   normalizeEmail,
   normalizePhoneNumber,
   REGISTRATION_CONSTRAINTS,
   sanitizeBoundedText,
   sanitizeMessageText,
+  SITE_MEDIA_CONSTRAINTS,
   SMS_CAMPAIGN_CONSTRAINTS,
 } from '../blueprintConstraints';
 import type {
@@ -41,6 +43,9 @@ import type {
   CongregantRegistrationRecord,
   Gender,
   RegistrationStatus,
+  SitePhotoRecord,
+  SitePhotoSlot,
+  SiteSlideRecord,
   SmsCampaignRecipientRecord,
   SmsCampaignRecord,
   SmsDispatchResultItem,
@@ -909,4 +914,225 @@ export async function saveWelcomeAutomation(
   existingConfig: WelcomeAutomationConfig | null
 ): Promise<void> {
   return saveMessageTemplate('newCongregantSms', input, adminUser, existingConfig);
+}
+
+export function subscribeSiteSlides(
+  onData: (items: SiteSlideRecord[]) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const path = 'siteSlides';
+  const q = query(collection(db, path), orderBy('order', 'asc'));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const records: SiteSlideRecord[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          order: Number(data.order ?? 0),
+          imageUrl: String(data.imageUrl ?? ''),
+          alt: String(data.alt ?? ''),
+          caption: String(data.caption ?? ''),
+          updatedBy: String(data.updatedBy ?? ''),
+          createdAt: data.createdAt ?? null,
+          updatedAt: data.updatedAt ?? null,
+        };
+      });
+      onData(records);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function saveSiteSlides(
+  slides: Array<{ id: string; imageUrl: string; alt: string; caption: string }>,
+  existingSlides: SiteSlideRecord[],
+  adminUser: User
+): Promise<void> {
+  if (slides.length === 0) {
+    throw new Error('Keep at least 1 slide in the hero slideshow.');
+  }
+  if (slides.length > SITE_MEDIA_CONSTRAINTS.maxSlides) {
+    throw new Error(`Maximum of ${SITE_MEDIA_CONSTRAINTS.maxSlides} slides allowed.`);
+  }
+
+  const normalizedSlides = slides.map((slide, index) => {
+    const cleanId = /^[a-zA-Z0-9_-]{1,128}$/.test(slide.id)
+      ? slide.id
+      : doc(collection(db, 'siteSlides')).id;
+    const imageUrl = slide.imageUrl.trim();
+    if (!isValidSiteImageUrl(imageUrl)) {
+      throw new Error(
+        `Slide ${index + 1} needs a valid HTTPS URL, /assets/ path, or uploaded JPG/PNG/WebP image under 350 KB.`
+      );
+    }
+    const alt = sanitizeBoundedText(
+      slide.alt || `JCC Sondu worship photo ${index + 1}`,
+      SITE_MEDIA_CONSTRAINTS.altMax
+    );
+    const caption = sanitizeBoundedText(slide.caption || '', SITE_MEDIA_CONSTRAINTS.captionMax);
+    if (alt.length < SITE_MEDIA_CONSTRAINTS.altMin) {
+      throw new Error(`Slide ${index + 1} needs an image description (alt text).`);
+    }
+    return { id: cleanId, order: index, imageUrl, alt, caption };
+  });
+
+  const existingIds = new Set(existingSlides.map((s) => s.id));
+  const nextIds = new Set(normalizedSlides.map((s) => s.id));
+  const path = 'siteSlides';
+
+  try {
+    const batch = writeBatch(db);
+    for (const prev of existingSlides) {
+      if (!nextIds.has(prev.id)) {
+        batch.delete(doc(db, 'siteSlides', prev.id));
+      }
+    }
+    for (const item of normalizedSlides) {
+      const ref = doc(db, 'siteSlides', item.id);
+      if (existingIds.has(item.id)) {
+        batch.update(ref, {
+          order: item.order,
+          imageUrl: item.imageUrl,
+          alt: item.alt,
+          caption: item.caption,
+          updatedBy: adminUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(ref, {
+          order: item.order,
+          imageUrl: item.imageUrl,
+          alt: item.alt,
+          caption: item.caption,
+          updatedBy: adminUser.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetSiteSlidesToDefault(
+  existingSlides: SiteSlideRecord[]
+): Promise<void> {
+  if (existingSlides.length === 0) return;
+  const path = 'siteSlides';
+  try {
+    const batch = writeBatch(db);
+    for (const item of existingSlides) {
+      batch.delete(doc(db, 'siteSlides', item.id));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeSitePhotos(
+  onData: (items: Record<SitePhotoSlot, SitePhotoRecord | null>) => void,
+  onError: (err: Error) => void
+): Unsubscribe {
+  const path = 'sitePhotos';
+  return onSnapshot(
+    collection(db, path),
+    (snapshot) => {
+      const map: Record<SitePhotoSlot, SitePhotoRecord | null> = {
+        logo: null,
+        aboutImage: null,
+        pastorsImage: null,
+        ctaBannerImage: null,
+      };
+      for (const d of snapshot.docs) {
+        const data = d.data();
+        const slot = String(data.slot ?? d.id) as SitePhotoSlot;
+        if (!SITE_MEDIA_CONSTRAINTS.slots.includes(slot)) continue;
+        map[slot] = {
+          id: d.id,
+          slot,
+          imageUrl: String(data.imageUrl ?? ''),
+          alt: String(data.alt ?? ''),
+          caption: String(data.caption ?? ''),
+          updatedBy: String(data.updatedBy ?? ''),
+          createdAt: data.createdAt ?? null,
+          updatedAt: data.updatedAt ?? null,
+        };
+      }
+      onData(map);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function saveSitePhoto(
+  slot: SitePhotoSlot,
+  input: { imageUrl: string; alt: string; caption: string },
+  adminUser: User,
+  existingPhoto: SitePhotoRecord | null
+): Promise<void> {
+  if (!SITE_MEDIA_CONSTRAINTS.slots.includes(slot)) {
+    throw new Error('Invalid website photo slot.');
+  }
+  const imageUrl = input.imageUrl.trim();
+  if (!isValidSiteImageUrl(imageUrl)) {
+    throw new Error(
+      'Enter a valid HTTPS image URL, /assets/ path, or upload a JPG/PNG/WebP photo under 350 KB.'
+    );
+  }
+  const alt = sanitizeBoundedText(input.alt, SITE_MEDIA_CONSTRAINTS.altMax);
+  if (alt.length < SITE_MEDIA_CONSTRAINTS.altMin) {
+    throw new Error('Image description (alt text) is required.');
+  }
+  const caption = sanitizeBoundedText(input.caption || '', SITE_MEDIA_CONSTRAINTS.captionMax);
+
+  const path = `sitePhotos/${slot}`;
+  const ref = doc(db, 'sitePhotos', slot);
+  try {
+    if (existingPhoto) {
+      await updateDoc(ref, {
+        imageUrl,
+        alt,
+        caption,
+        updatedBy: adminUser.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        slot,
+        imageUrl,
+        alt,
+        caption,
+        updatedBy: adminUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetSitePhotoToDefault(slot: SitePhotoSlot): Promise<void> {
+  const path = `sitePhotos/${slot}`;
+  try {
+    await deleteDoc(doc(db, 'sitePhotos', slot));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }

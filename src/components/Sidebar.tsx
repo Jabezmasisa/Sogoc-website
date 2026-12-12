@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ClipboardCheck,
+  Image as ImageIcon,
   LayoutDashboard,
   LogOut,
   Phone,
@@ -28,6 +29,7 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'registrations', label: 'Registrations', icon: ClipboardCheck },
   { id: 'congregants', label: 'Congregants', icon: Users },
+  { id: 'website-photos', label: 'Website Photos', icon: ImageIcon },
   { id: 'admin-numbers', label: 'Admin Access & Numbers', icon: Phone },
 ];
 

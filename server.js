@@ -210,6 +210,86 @@ app.post('/api/registrations', async (req, res) => {
   }
 });
 
+const SAFE_SITE_IMAGE_URL_REGEX =
+  /^(https:\/\/[^ \t\r\n"'<>]+|\/assets\/[a-zA-Z0-9_.\-\/]+|data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/;
+
+function isSafeSiteImageUrl(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 350000) return false;
+  if (trimmed.startsWith('/assets/') && trimmed.includes('..')) return false;
+  return SAFE_SITE_IMAGE_URL_REGEX.test(trimmed);
+}
+
+function readFirestoreString(fields, key) {
+  const raw = fields?.[key]?.stringValue;
+  return typeof raw === 'string' ? raw : '';
+}
+
+function readFirestoreInt(fields, key) {
+  const raw = fields?.[key]?.integerValue;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+app.get('/api/site-photos', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  try {
+    const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents`;
+    const apiKeyParam = `key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+
+    const [slidesRes, photosRes] = await Promise.all([
+      fetch(`${baseDocsUrl}/siteSlides?pageSize=25&${apiKeyParam}`),
+      fetch(`${baseDocsUrl}/sitePhotos?pageSize=10&${apiKeyParam}`),
+    ]);
+
+    const slides = [];
+    if (slidesRes.ok) {
+      const slidesBody = await slidesRes.json().catch(() => ({}));
+      const docs = Array.isArray(slidesBody?.documents) ? slidesBody.documents : [];
+      for (const item of docs) {
+        const fields = item?.fields || {};
+        const imageUrl = readFirestoreString(fields, 'imageUrl').trim();
+        if (!isSafeSiteImageUrl(imageUrl)) continue;
+        slides.push({
+          id: String(item?.name || '').split('/').pop() || '',
+          order: readFirestoreInt(fields, 'order'),
+          imageUrl,
+          alt: readFirestoreString(fields, 'alt').slice(0, 160) || 'JCC Sondu worship service',
+          caption: readFirestoreString(fields, 'caption').slice(0, 120),
+        });
+      }
+      slides.sort((a, b) => a.order - b.order);
+    }
+
+    const photos = {};
+    if (photosRes.ok) {
+      const photosBody = await photosRes.json().catch(() => ({}));
+      const docs = Array.isArray(photosBody?.documents) ? photosBody.documents : [];
+      for (const item of docs) {
+        const fields = item?.fields || {};
+        const slot = readFirestoreString(fields, 'slot') || String(item?.name || '').split('/').pop();
+        if (!['logo', 'aboutImage', 'pastorsImage', 'ctaBannerImage'].includes(slot)) continue;
+        const imageUrl = readFirestoreString(fields, 'imageUrl').trim();
+        if (!isSafeSiteImageUrl(imageUrl)) continue;
+        photos[slot] = {
+          slot,
+          imageUrl,
+          alt: readFirestoreString(fields, 'alt').slice(0, 160),
+          caption: readFirestoreString(fields, 'caption').slice(0, 120),
+        };
+      }
+    }
+
+    return res.json({ ok: true, slides, photos });
+  } catch (err) {
+    console.error('Site photos fetch error:', err);
+    return res.status(500).json({ ok: false, slides: [], photos: {} });
+  }
+});
+
 // Built Vite assets for the Admin Portal and public static assets
 app.use('/assets', express.static(path.join(__dirname, 'dist', 'assets')));
 app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));

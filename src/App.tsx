@@ -42,6 +42,8 @@ import {
   subscribeCongregantRegistrations,
   subscribeCongregants,
   subscribeMessageTemplate,
+  subscribeSitePhotos,
+  subscribeSiteSlides,
   subscribeWelcomeAutomation,
   updateCongregant,
   verifyUserIsAdmin,
@@ -55,6 +57,9 @@ import type {
   CongregantRecord,
   CongregantRegistrationRecord,
   Gender,
+  SitePhotoRecord,
+  SitePhotoSlot,
+  SiteSlideRecord,
   WelcomeAutomationConfig,
 } from './types';
 import { Sidebar } from './components/Sidebar';
@@ -62,6 +67,7 @@ import { TopBar } from './components/TopBar';
 import { OverviewView } from './components/OverviewView';
 import { RegistrationsView } from './components/RegistrationsView';
 import { CongregantsView } from './components/CongregantsView';
+import { WebsitePhotosView } from './components/WebsitePhotosView';
 import { AdminNumbersView } from './components/AdminNumbersView';
 import { CongregantModal } from './components/CongregantModal';
 
@@ -93,6 +99,13 @@ export function App() {
   const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
   const [welcomeAutomation, setWelcomeAutomation] = useState<WelcomeAutomationConfig | null>(null);
   const [greetingAutomation, setGreetingAutomation] = useState<WelcomeAutomationConfig | null>(null);
+  const [siteSlides, setSiteSlides] = useState<SiteSlideRecord[]>([]);
+  const [sitePhotos, setSitePhotos] = useState<Record<SitePhotoSlot, SitePhotoRecord | null>>({
+    logo: null,
+    aboutImage: null,
+    pastorsImage: null,
+    ctaBannerImage: null,
+  });
   const [dataLoading, setDataLoading] = useState(true);
   const [fatalDataError, setFatalDataError] = useState<Error | null>(null);
 
@@ -203,6 +216,16 @@ export function App() {
       (err) => setFatalDataError(err)
     );
 
+    const unsubSiteSlides = subscribeSiteSlides(
+      (items) => setSiteSlides(items),
+      (err) => setFatalDataError(err)
+    );
+
+    const unsubSitePhotos = subscribeSitePhotos(
+      (items) => setSitePhotos(items),
+      (err) => setFatalDataError(err)
+    );
+
     return () => {
       unsubCongregants();
       unsubRegistrations();
@@ -211,6 +234,8 @@ export function App() {
       unsubAdminEmails();
       unsubWelcome();
       unsubGreeting();
+      unsubSiteSlides();
+      unsubSitePhotos();
     };
   }, [authReady, user, isAdmin]);
 
@@ -823,6 +848,15 @@ export function App() {
                 setCongregantModalOpen(true);
               }}
               onDelete={deleteCongregant}
+            />
+          )}
+
+          {activeSection === 'website-photos' && (
+            <WebsitePhotosView
+              user={user}
+              siteSlides={siteSlides}
+              sitePhotos={sitePhotos}
+              loading={dataLoading}
             />
           )}
 

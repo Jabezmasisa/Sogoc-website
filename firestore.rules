@@ -224,6 +224,46 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSiteImageUrl(url) {
+      return url is string &&
+        url.size() >= 1 &&
+        url.size() <= 350000 &&
+        !url.matches('.*\\.\\..*') &&
+        url.matches('^(https://[^\\s"\'<>]+|/assets/[a-zA-Z0-9_./\\-]+|data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$');
+    }
+
+    function isValidSiteSlide(data) {
+      return data.keys().hasAll([
+          'order', 'imageUrl', 'alt', 'caption', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'order', 'imageUrl', 'alt', 'caption', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.order is int && data.order >= 0 && data.order <= 20 &&
+        isValidSiteImageUrl(data.imageUrl) &&
+        data.alt is string && data.alt.size() >= 1 && data.alt.size() <= 160 &&
+        data.caption is string && data.caption.size() <= 120 &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSitePhoto(data) {
+      return data.keys().hasAll([
+          'slot', 'imageUrl', 'alt', 'caption', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'slot', 'imageUrl', 'alt', 'caption', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.slot in ['logo', 'aboutImage', 'pastorsImage', 'ctaBannerImage'] &&
+        isValidSiteImageUrl(data.imageUrl) &&
+        data.alt is string && data.alt.size() >= 1 && data.alt.size() <= 160 &&
+        data.caption is string && data.caption.size() <= 120 &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collections
     // -------------------------------------------------------------------------
@@ -370,6 +410,56 @@ service cloud.firestore {
         ]) &&
         isAdmin();
       allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /siteSlides/{slideId} {
+      allow get: if isValidId(slideId);
+      allow list: if true;
+      allow create: if isValidId(slideId) &&
+        isVerifiedUser() &&
+        isValidSiteSlide(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(slideId) &&
+        isVerifiedUser() &&
+        isValidSiteSlide(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'order', 'imageUrl', 'alt', 'caption', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isValidId(slideId) && isAdmin();
+    }
+
+    match /sitePhotos/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if true;
+      allow create: if isValidId(slotId) &&
+        slotId in ['logo', 'aboutImage', 'pastorsImage', 'ctaBannerImage'] &&
+        isVerifiedUser() &&
+        isValidSitePhoto(incoming()) &&
+        incoming().slot == slotId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(slotId) &&
+        slotId in ['logo', 'aboutImage', 'pastorsImage', 'ctaBannerImage'] &&
+        isVerifiedUser() &&
+        isValidSitePhoto(incoming()) &&
+        incoming().slot == existing().slot &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'imageUrl', 'alt', 'caption', 'updatedBy', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isValidId(slotId) && isAdmin();
     }
 
     match /smsCampaigns/{campaignId} {

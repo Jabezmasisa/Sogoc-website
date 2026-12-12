@@ -183,6 +183,42 @@ export async function runDirtyDozenSuite() {
       })
     );
     await assertSucceeds(deleteDoc(doc(adminCtx.firestore(), 'congregants', 'cong_1')));
+
+    // Website media rules: public read allowed, non-admin write & unsafe URLs denied
+    await assertSucceeds(
+      setDoc(doc(adminCtx.firestore(), 'sitePhotos', 'logo'), {
+        slot: 'logo',
+        imageUrl: '/assets/defaults/church-logo.jpg',
+        alt: 'JCC Sondu logo',
+        caption: 'Primary logo',
+        updatedBy: 'admin-uid-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(getDoc(doc(unauthCtx.firestore(), 'sitePhotos', 'logo')));
+    await assertFails(
+      setDoc(doc(nonAdminCtx.firestore(), 'sitePhotos', 'logo'), {
+        slot: 'logo',
+        imageUrl: '/assets/defaults/church-logo.jpg',
+        alt: 'Hijacked',
+        caption: '',
+        updatedBy: 'user-uid-2',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      setDoc(doc(adminCtx.firestore(), 'siteSlides', 'slide_bad'), {
+        order: 0,
+        imageUrl: 'javascript:alert(1)',
+        alt: 'Unsafe slide',
+        caption: '',
+        updatedBy: 'admin-uid-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
   } finally {
     await testEnv.cleanup();
   }

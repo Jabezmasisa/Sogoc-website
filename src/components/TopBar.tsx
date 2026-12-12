@@ -12,6 +12,7 @@ const SECTION_TITLES: Record<AdminNavSection, string> = {
   overview: 'Overview',
   registrations: 'Registrations',
   congregants: 'Congregants',
+  'website-photos': 'Website Photos',
   'admin-numbers': 'Admin Access & Numbers',
 };
 

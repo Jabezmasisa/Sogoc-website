@@ -1,5 +1,5 @@
 import blueprint from '../firebase-blueprint.json';
-import type { Gender, TargetFilter } from './types';
+import type { Gender, SitePhotoSlot, TargetFilter } from './types';
 
 const { entities } = blueprint;
 
@@ -85,6 +85,122 @@ export const AUTOMATION_CONSTRAINTS = {
   templateMax: entities.AutomationSetting.properties.messageTemplate.maxLength,
   senderLabelMax: entities.AutomationSetting.properties.senderLabel.maxLength,
 } as const;
+
+export const SITE_MEDIA_CONSTRAINTS = {
+  imageUrlMin: entities.SiteSlide.properties.imageUrl.minLength,
+  imageUrlMax: entities.SiteSlide.properties.imageUrl.maxLength,
+  imageUrlPattern: new RegExp(entities.SiteSlide.properties.imageUrl.pattern),
+  altMin: entities.SiteSlide.properties.alt.minLength,
+  altMax: entities.SiteSlide.properties.alt.maxLength,
+  captionMax: entities.SiteSlide.properties.caption.maxLength,
+  slots: entities.SitePhoto.properties.slot.enum as SitePhotoSlot[],
+  maxSlides: 10,
+} as const;
+
+export function isValidSiteImageUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (
+    trimmed.length < SITE_MEDIA_CONSTRAINTS.imageUrlMin ||
+    trimmed.length > SITE_MEDIA_CONSTRAINTS.imageUrlMax
+  ) {
+    return false;
+  }
+  if (trimmed.includes('..')) {
+    return false;
+  }
+  return SITE_MEDIA_CONSTRAINTS.imageUrlPattern.test(trimmed);
+}
+
+export const DEFAULT_HERO_SLIDES: Array<{
+  id: string;
+  imageUrl: string;
+  alt: string;
+  caption: string;
+}> = [
+  {
+    id: 'slide_1',
+    imageUrl: '/assets/defaults/hero-service.jpg',
+    alt: 'JCC Sondu church service',
+    caption: 'Main Sanctuary Service',
+  },
+  {
+    id: 'slide_2',
+    imageUrl: '/assets/aistudio/IMG-20261117-WA0008_26ecc593.jpg',
+    alt: 'JCC Sondu church drummer leading worship music',
+    caption: 'Praise & Worship Team',
+  },
+  {
+    id: 'slide_3',
+    imageUrl: '/assets/aistudio/IMG-20261117-WA0005_905cb0c7.jpg',
+    alt: 'JCC Sondu choir and worship ministry',
+    caption: 'Choir & Worship Ministry',
+  },
+];
+
+export const DEFAULT_SITE_PHOTOS: Record<
+  SitePhotoSlot,
+  {
+    slot: SitePhotoSlot;
+    title: string;
+    location: string;
+    recommendedSize: string;
+    imageUrl: string;
+    alt: string;
+    caption: string;
+  }
+> = {
+  logo: {
+    slot: 'logo',
+    title: 'Church Logo',
+    location: 'Top navigation bar next to JCC SONDU',
+    recommendedSize: 'Square image (320 × 320 px)',
+    imageUrl: '/assets/defaults/church-logo.jpg',
+    alt: 'Jesus Celebration Centre logo',
+    caption: 'Navigation Logo',
+  },
+  aboutImage: {
+    slot: 'aboutImage',
+    title: 'About Section Poster',
+    location: 'Who We Are / About JCC Sondu section',
+    recommendedSize: 'Portrait or 4:3 poster (900 px wide)',
+    imageUrl: '/assets/defaults/about-poster.jpg',
+    alt: 'JCC Sondu poster: A Family in Christ',
+    caption: 'A Family in Christ Poster',
+  },
+  pastorsImage: {
+    slot: 'pastorsImage',
+    title: 'Pastors Photo',
+    location: 'Contact & In His Service card',
+    recommendedSize: 'Portrait or 4:3 photo (800 px wide)',
+    imageUrl: '/assets/defaults/pastors-miguda.png',
+    alt: 'Pastors Paul and Pamela Miguda',
+    caption: 'Pastors Paul and Pamela Miguda',
+  },
+  ctaBannerImage: {
+    slot: 'ctaBannerImage',
+    title: 'Get Involved Banner Backdrop',
+    location: 'Gold "Partner With Sondu Gospel Centre" banner',
+    recommendedSize: 'Wide landscape photo (1400 × 600 px)',
+    imageUrl:
+      'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=1600&q=80',
+    alt: 'Open Bible and ministry partnership banner',
+    caption: 'Partner With SOGOC Banner',
+  },
+};
+
+export const BUNDLED_CHURCH_GALLERY: Array<{
+  label: string;
+  url: string;
+}> = [
+  { label: 'Church Service Hero', url: '/assets/defaults/hero-service.jpg' },
+  { label: 'Worship Drummer', url: '/assets/aistudio/IMG-20261117-WA0008_26ecc593.jpg' },
+  { label: 'Choir & Worship', url: '/assets/aistudio/IMG-20261117-WA0005_905cb0c7.jpg' },
+  { label: 'Church Gathering 1', url: '/assets/aistudio/IMG-20261117-WA0001_1d22dc7f.jpg' },
+  { label: 'Church Gathering 2', url: '/assets/aistudio/IMG-20261117-WA0006_608d6af0.jpg' },
+  { label: 'Family in Christ Poster', url: '/assets/defaults/about-poster.jpg' },
+  { label: 'Pastors Portrait', url: '/assets/defaults/pastors-miguda.png' },
+  { label: 'JCC Sondu Logo', url: '/assets/defaults/church-logo.jpg' },
+];
 
 export const DEFAULT_WELCOME_SMS_TEMPLATE =
   'Karibu JCC Sondu, {name}! We are blessed to have you in our church family at Sondu Gospel Centre (next to Crystal Hill Academy). May God strengthen and encourage you in faith. Join our meetings:\n' +

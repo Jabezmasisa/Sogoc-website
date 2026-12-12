@@ -8,7 +8,32 @@ export type AdminNavSection =
   | 'overview'
   | 'registrations'
   | 'congregants'
+  | 'website-photos'
   | 'admin-numbers';
+
+export type SitePhotoSlot = 'logo' | 'aboutImage' | 'pastorsImage' | 'ctaBannerImage';
+
+export interface SiteSlideRecord {
+  id: string;
+  order: number;
+  imageUrl: string;
+  alt: string;
+  caption: string;
+  updatedBy: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface SitePhotoRecord {
+  id: string;
+  slot: SitePhotoSlot;
+  imageUrl: string;
+  alt: string;
+  caption: string;
+  updatedBy: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
 
 export interface AdminUserRecord {
   id: string;
